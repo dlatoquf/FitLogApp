@@ -606,6 +606,7 @@ export default function WorkoutScreen() {
       return;
     }
     Keyboard.dismiss();
+    setSaving(false);
     const draftKey = `personal_draft_${selectedDate}`;
     const draft = await AsyncStorage.getItem(draftKey);
     if (draft && !editingWorkoutId) {

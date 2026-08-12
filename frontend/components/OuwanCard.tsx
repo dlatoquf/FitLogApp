@@ -315,80 +315,83 @@ export default function OuwanCard({ visible, onClose, date, exercises, sessionTy
             </View>
           </View>
 
-          {/* 카드 미리보기 */}
-          <GestureDetector gesture={composedGesture}>
-            <View
-              style={{
-                alignSelf: "center",
-                width: previewW,
-                height: previewH,
-                borderRadius: 14,
-                overflow: "hidden",
-              }}
-            >
-              <View style={{ width: CARD_W, height: cardH, transform: [{ scale: previewScale }], transformOrigin: "top left" } as any}>
-                <View ref={shotRef} collapsable={false}>
-                  <CardView
-                    photo={photo}
-                    ratio={ratio}
-                    date={date}
-                    exercises={exercises}
-                    textColor={textColor}
-                    translateX={translateX}
-                    translateY={translateY}
-                    scale={scale}
-                  />
+          {/* 카드 + 힌트 + 하단 버튼 — 전체 스크롤 */}
+          <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+            {/* 카드 미리보기 */}
+            <GestureDetector gesture={composedGesture}>
+              <View
+                style={{
+                  alignSelf: "center",
+                  width: previewW,
+                  height: previewH,
+                  borderRadius: 14,
+                  overflow: "hidden",
+                }}
+              >
+                <View style={{ width: CARD_W, height: cardH, transform: [{ scale: previewScale }], transformOrigin: "top left" } as any}>
+                  <View ref={shotRef} collapsable={false}>
+                    <CardView
+                      photo={photo}
+                      ratio={ratio}
+                      date={date}
+                      exercises={exercises}
+                      textColor={textColor}
+                      translateX={translateX}
+                      translateY={translateY}
+                      scale={scale}
+                    />
+                  </View>
                 </View>
               </View>
-            </View>
-          </GestureDetector>
+            </GestureDetector>
 
-          {/* 힌트 / 초기화 */}
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 10, marginBottom: 4, minHeight: 28 }}>
-            {hasPhoto && (
-              <>
-                <Text style={{ fontSize: 11, color: Colors.textMuted }}>드래그·핀치로 위치/크기 조정</Text>
+            {/* 힌트 / 초기화 */}
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 10, marginBottom: 4, minHeight: 28 }}>
+              {hasPhoto && (
+                <>
+                  <Text style={{ fontSize: 11, color: Colors.textMuted }}>드래그·핀치로 위치/크기 조정</Text>
+                  <TouchableOpacity
+                    onPress={() => resetTransform(true)}
+                    style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: 20, backgroundColor: Colors.bgSub, borderWidth: 1, borderColor: Colors.border }}
+                  >
+                    <Text style={{ fontSize: 11, color: Colors.textMuted, fontWeight: "600" }}>초기화</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+
+            {/* 하단 버튼 */}
+            <View style={{ paddingHorizontal: 24, paddingTop: 8, gap: 10 }}>
+              <View style={{ flexDirection: "row", gap: 10 }}>
                 <TouchableOpacity
-                  onPress={() => resetTransform(true)}
-                  style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: 20, backgroundColor: Colors.bgSub, borderWidth: 1, borderColor: Colors.border }}
+                  onPress={takePhoto}
+                  style={{ flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: "#f5f5f5", borderWidth: 1, borderColor: "#e8e8e8", alignItems: "center" }}
                 >
-                  <Text style={{ fontSize: 11, color: Colors.textMuted, fontWeight: "600" }}>초기화</Text>
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: "#333" }}>카메라</Text>
                 </TouchableOpacity>
-              </>
-            )}
-          </View>
-
-          {/* 하단 버튼 */}
-          <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 32, gap: 10 }}>
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <TouchableOpacity
-                onPress={takePhoto}
-                style={{ flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: "#f5f5f5", borderWidth: 1, borderColor: "#e8e8e8", alignItems: "center" }}
-              >
-                <Text style={{ fontSize: 13, fontWeight: "600", color: "#333" }}>카메라</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={pickPhoto}
-                style={{ flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: "#f5f5f5", borderWidth: 1, borderColor: "#e8e8e8", alignItems: "center" }}
-              >
-                <Text style={{ fontSize: 13, fontWeight: "600", color: "#333" }}>앨범</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <TouchableOpacity
-                onPress={saveToGallery}
-                disabled={saving}
-                style={{ flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: "#f5f5f5", borderWidth: 1, borderColor: "#e8e8e8", alignItems: "center" }}
-              >
-                {saving ? <ActivityIndicator color="#333" /> : <Text style={{ fontSize: 14, fontWeight: "700", color: "#333" }}>저장</Text>}
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={shareImage}
-                disabled={saving}
-                style={{ flex: 2, paddingVertical: 14, borderRadius: 12, backgroundColor: Colors.green, alignItems: "center" }}
-              >
-                {saving ? <ActivityIndicator color="#000" /> : <Text style={{ fontSize: 14, fontWeight: "800", color: "#000" }}>공유하기</Text>}
-              </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={pickPhoto}
+                  style={{ flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: "#f5f5f5", borderWidth: 1, borderColor: "#e8e8e8", alignItems: "center" }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: "#333" }}>앨범</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <TouchableOpacity
+                  onPress={saveToGallery}
+                  disabled={saving}
+                  style={{ flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: "#f5f5f5", borderWidth: 1, borderColor: "#e8e8e8", alignItems: "center" }}
+                >
+                  {saving ? <ActivityIndicator color="#333" /> : <Text style={{ fontSize: 14, fontWeight: "700", color: "#333" }}>저장</Text>}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={shareImage}
+                  disabled={saving}
+                  style={{ flex: 2, paddingVertical: 14, borderRadius: 12, backgroundColor: Colors.green, alignItems: "center" }}
+                >
+                  {saving ? <ActivityIndicator color="#000" /> : <Text style={{ fontSize: 14, fontWeight: "800", color: "#000" }}>공유하기</Text>}
+                </TouchableOpacity>
+              </View>
             </View>
           </ScrollView>
         </View>
