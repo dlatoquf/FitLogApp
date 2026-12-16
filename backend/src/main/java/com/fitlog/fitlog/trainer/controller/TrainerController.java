@@ -305,6 +305,26 @@ public class TrainerController {
         return ResponseEntity.ok(Map.of("slotOffset", trainer.getSlotOffset()));
     }
 
+    // POST /api/trainer/members/{memberId}/accept — 이동된 회원을 현재 트레이너의 활성 회원으로 전환
+    @org.springframework.transaction.annotation.Transactional
+    @PostMapping("/trainer/members/{memberId}/accept")
+    public ResponseEntity<Map<String, Object>> acceptMember(
+            @RequestHeader("Authorization") String authorization,
+            @PathVariable Long memberId) {
+        Trainer trainer = getTrainer(authorization);
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new RuntimeException("회원을 찾을 수 없습니다."));
+        if (!trainer.getId().equals(member.getTrainer() != null ? member.getTrainer().getId() : null)) {
+            return ResponseEntity.status(403).body(Map.of("message", "권한이 없습니다."));
+        }
+        member.setPreviousTrainerId(null);
+        member.setStatus(Member.Status.ACTIVE);
+        member.setDisconnectedAt(null);
+        member.setPtEndedAt(null);
+        memberRepository.save(member);
+        return ResponseEntity.ok(Map.of("message", "회원이 활성 회원으로 전환됐어요."));
+    }
+
     // POST /api/trainer/members/{memberId}/disconnect — 연동 회원 연결 해제 (INACTIVE 전환, trainer 참조 유지)
     @org.springframework.transaction.annotation.Transactional
     @PostMapping("/trainer/members/{memberId}/disconnect")

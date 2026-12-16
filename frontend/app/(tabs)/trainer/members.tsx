@@ -1299,12 +1299,31 @@ export default function TrainerMembersScreen() {
                     {movedMembers.map((m) => (
                       <TouchableOpacity
                         key={m.key}
-                        onPress={() => {
-                          setInactiveModal(false);
-                          const params = m.disconnectedAt
-                            ? `/(tabs)/trainer/member-detail?id=${m.id}&readOnlyUntil=${m.disconnectedAt}`
-                            : `/(tabs)/trainer/member-detail?id=${m.id}`;
-                          router.push(params as any);
+                        onPress={async () => {
+                          Alert.alert(
+                            "회원 이동",
+                            `${m.name} 회원을 내 활성 회원으로 이동할까요?\n이전 기록도 그대로 유지됩니다.`,
+                            [
+                              { text: "취소", style: "cancel" },
+                              {
+                                text: "이동",
+                                onPress: async () => {
+                                  try {
+                                    const jwt = await AsyncStorage.getItem("jwt");
+                                    const res = await fetch(`${API_URL}/api/trainer/members/${m.id}/accept`, {
+                                      method: "POST",
+                                      headers: { Authorization: `Bearer ${jwt}` },
+                                    });
+                                    if (!res.ok) throw new Error("이동에 실패했어요.");
+                                    setInactiveModal(false);
+                                    await fetchMembers();
+                                  } catch (e: any) {
+                                    Alert.alert("오류", e?.message ?? "이동에 실패했어요.");
+                                  }
+                                },
+                              },
+                            ]
+                          );
                         }}
                         style={{
                           flexDirection: "row",
