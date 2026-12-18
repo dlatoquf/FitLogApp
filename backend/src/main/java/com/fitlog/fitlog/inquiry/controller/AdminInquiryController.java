@@ -69,6 +69,7 @@ public class AdminInquiryController {
     }
 
     // 문의 답변 등록/수정
+    @Transactional
     @PutMapping("/{id}/answer")
     public ResponseEntity<?> answer(
             @RequestHeader(value = "X-Admin-Key", required = false) String key,
@@ -98,7 +99,9 @@ public class AdminInquiryController {
                     "GENERAL",
                     "문의하신 '" + inquiry.getTitle() + "'에 답변이 등록됐어요."
             );
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            System.out.println("[AdminInquiry] 알림 발송 실패: " + e.getMessage());
+        }
 
         return ResponseEntity.ok(Map.of(
                 "success", true,

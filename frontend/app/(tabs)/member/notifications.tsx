@@ -119,32 +119,34 @@ export default function MemberNotificationsScreen() {
         console.log("[Notif Press Member]", JSON.stringify({ type: n.type, targetType: n.targetType, targetId: n.targetId, targetDate: n.targetDate }));
         await markOneRead(n.notificationId);
         const from = "notifications";
+        const nav = String(Date.now());
+        const end = String(n.content ?? "").includes("댓글") ? "1" : undefined;
         if (n.type === "WORKOUT_LOG" || n.type === "FEEDBACK" || n.targetType === "WORKOUT_LOG") {
             const date = n.targetDate ?? undefined;
-            router.push(date ? ({ pathname: "/(tabs)/member/workout", params: { date, from } } as any) : ({ pathname: "/(tabs)/member/workout", params: { from } } as any));
+            router.push(date ? ({ pathname: "/(tabs)/member/workout", params: { date, from, nav, end } } as any) : ({ pathname: "/(tabs)/member/workout", params: { from, nav, end } } as any));
             return;
         }
         if (n.type === "DIET_FEEDBACK" || n.targetType === "DIET_FEEDBACK") {
             const date = n.targetDate ?? undefined;
-            router.push(date ? ({ pathname: "/(tabs)/member/diet", params: { date, from } } as any) : ({ pathname: "/(tabs)/member/diet", params: { from } } as any));
+            router.push(date ? ({ pathname: "/(tabs)/member/diet", params: { date, from, nav, end } } as any) : ({ pathname: "/(tabs)/member/diet", params: { from, nav, end } } as any));
             return;
         }
         if (n.type === "SCHEDULE_CONFIRM" || n.type === "SCHEDULE_CANCEL" || n.type === "SCHEDULE_REMINDER" || n.type === "SCHEDULE_CHANGE") {
-            router.push({ pathname: "/(tabs)/member/home", params: { from } } as any); return;
+            router.push({ pathname: "/(tabs)/member/home", params: { from, nav } } as any); return;
         }
         if (n.type === "SCHEDULE_OPEN" || n.targetType === "SCHEDULE_OPEN") {
-            router.push({ pathname: "/(tabs)/member/home", params: { openSchedule: "true", from } } as any); return;
+            router.push({ pathname: "/(tabs)/member/home", params: { openSchedule: "true", from, nav } } as any); return;
         }
         if (n.type === "PT_ADD" || n.targetType === "PT") {
-            router.push({ pathname: "/(tabs)/member/home", params: { from } } as any); return;
+            router.push({ pathname: "/(tabs)/member/home", params: { from, nav } } as any); return;
         }
         if (n.type === "BODY_LOG" || n.targetType === "BODY_LOG") {
-            router.push({ pathname: "/(tabs)/member/growth", params: { from } } as any); return;
+            router.push({ pathname: "/(tabs)/member/growth", params: { from, nav } } as any); return;
         }
         if (n.type === "GENERAL") {
-            router.push({ pathname: "/(tabs)/member/notices", params: { from } } as any); return;
+            router.push({ pathname: "/(tabs)/member/notices", params: { from, nav } } as any); return;
         }
-        router.push({ pathname: "/(tabs)/member/home", params: { from } } as any);
+        router.push({ pathname: "/(tabs)/member/home", params: { from, nav } } as any);
     };
 
     useFocusEffect(useCallback(() => {
@@ -175,8 +177,8 @@ export default function MemberNotificationsScreen() {
             }}>
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                        <TouchableOpacity onPress={() => router.back()} style={{ marginRight: 4 }}>
-                            <Text style={{ fontSize: 20, color: Colors.text }}>←</Text>
+                        <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} style={{ marginRight: 4 }}>
+                            <Text style={{ fontSize: 26, color: Colors.green }}>‹</Text>
                         </TouchableOpacity>
                         <Text style={{ fontSize: 20, fontWeight: "800", color: Colors.text }}>알림</Text>
                         {unreadCount > 0 && (

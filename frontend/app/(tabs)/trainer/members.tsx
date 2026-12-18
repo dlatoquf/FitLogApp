@@ -5,6 +5,8 @@ import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  Dimensions,
   Keyboard,
   KeyboardAvoidingView,
   Modal,
@@ -73,6 +75,25 @@ export default function TrainerMembersScreen() {
   const [sortBy, setSortBy] = useState<SortKey>("ptAsc");
   const [filter, setFilter] = useState<FilterKey>("all");
   const [inactiveModal, setInactiveModal] = useState(false);
+  const SCREEN_W = Dimensions.get("window").width;
+  const inactiveSlide = useRef(new Animated.Value(SCREEN_W)).current;
+  const openInactivePanel = () => {
+    inactiveSlide.setValue(SCREEN_W);
+    setInactiveModal(true);
+    Animated.timing(inactiveSlide, { toValue: 0, duration: 280, useNativeDriver: true }).start();
+  };
+  const closeInactivePanel = () => {
+    Animated.timing(inactiveSlide, { toValue: SCREEN_W, duration: 240, useNativeDriver: true }).start(() => setInactiveModal(false));
+  };
+  const addSlide = useRef(new Animated.Value(SCREEN_W)).current;
+  const openAddPanel = () => {
+    addSlide.setValue(SCREEN_W);
+    setAddModal(true);
+    Animated.timing(addSlide, { toValue: 0, duration: 280, useNativeDriver: true }).start();
+  };
+  const closeAddPanel = () => {
+    Animated.timing(addSlide, { toValue: SCREEN_W, duration: 240, useNativeDriver: true }).start(() => setAddModal(false));
+  };
 
   // 메모 모달
   const [memoModal, setMemoModal] = useState(false);
@@ -365,7 +386,7 @@ export default function TrainerMembersScreen() {
         }),
       });
       if (!res.ok) throw new Error("추가 실패");
-      setAddModal(false);
+      closeAddPanel();
       setAddName("");
       setAddPhone("");
       setAddPt("");
@@ -526,7 +547,7 @@ export default function TrainerMembersScreen() {
       <ScrollView
         contentContainerStyle={{
           padding: 16,
-          paddingTop: 52,
+          paddingTop: 68,
           paddingBottom: 28,
         }}
         refreshControl={
@@ -545,6 +566,7 @@ export default function TrainerMembersScreen() {
             justifyContent: "space-between",
             alignItems: "center",
             marginBottom: 12,
+            paddingLeft: 4,
           }}
         >
           <View>
@@ -572,7 +594,7 @@ export default function TrainerMembersScreen() {
                 setAddPt("");
                 setAddPtRemaining("");
                 setAddPaymentDate(getTodayStr());
-                setAddModal(true);
+                openAddPanel();
               }}
               style={{
                 backgroundColor:
@@ -619,7 +641,7 @@ export default function TrainerMembersScreen() {
             </TouchableOpacity>
             {/* 비활성 회원 보기 버튼 */}
             <TouchableOpacity
-              onPress={() => setInactiveModal(true)}
+              onPress={openInactivePanel}
               style={{
                 backgroundColor: Colors.bgSub,
                 borderRadius: 8,
@@ -1069,102 +1091,24 @@ export default function TrainerMembersScreen() {
       </ScrollView>
 
       {/* ── 비활성 회원 관리 모달 ────────────────────────────────────────────── */}
-      <Modal
-        visible={inactiveModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setInactiveModal(false)}
-      >
-        <TouchableOpacity
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: "rgba(0,0,0,0.4)",
-          }}
-          activeOpacity={1}
-          onPress={() => setInactiveModal(false)}
-        />
-        <View
-          style={{
-            position: "absolute",
-            bottom: 0,
-            left: 0,
-            right: 0,
-            backgroundColor: "#fff",
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
-            paddingTop: 20,
-            paddingBottom: 48,
-            maxHeight: "85%",
-          }}
+      {inactiveModal && (
+        <Animated.View
+          style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 998, transform: [{ translateX: inactiveSlide }] }}
         >
-          {/* 핸들 */}
-          <View
-            style={{
-              width: 40,
-              height: 4,
-              backgroundColor: Colors.border,
-              borderRadius: 99,
-              alignSelf: "center",
-              marginBottom: 16,
-            }}
-          />
-
+        <View style={{ flex: 1, backgroundColor: "#FFFFFF", paddingTop: insets.top }}>
+          <View style={{ height: 52, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: "#E8EBF0" }}>
+            <TouchableOpacity onPress={closeInactivePanel} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
+            </TouchableOpacity>
+            <Text style={{ fontSize: 19, fontWeight: "700", letterSpacing: -0.4, color: Colors.text }}>비활성 회원</Text>
+          </View>
           <ScrollView
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }}
+            contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: insets.bottom + 24 }}
           >
-            {/* 헤더 */}
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: 20,
-              }}
-            >
-              <View>
-                <Text
-                  style={{
-                    fontSize: 18,
-                    fontWeight: "800",
-                    color: Colors.text,
-                  }}
-                >
-                  비활성 회원
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 12,
-                    color: Colors.textMuted,
-                    marginTop: 2,
-                  }}
-                >
-                  PT 종료 · 연결해제 · 비활성 미연동
-                </Text>
-              </View>
-              <TouchableOpacity onPress={() => setInactiveModal(false)}>
-                <View
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: 14,
-                    backgroundColor: Colors.bgSub,
-                    borderWidth: 1,
-                    borderColor: Colors.border,
-                    justifyContent: "center",
-                    alignItems: "center",
-                  }}
-                >
-                  <Text style={{ fontSize: 14, color: Colors.textMuted }}>
-                    ✕
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            </View>
+            <Text style={{ fontSize: 12, color: Colors.textMuted, marginBottom: 16 }}>
+              PT 종료 · 연결해제 · 비활성 미연동
+            </Text>
 
             {inactiveCount === 0 ? (
               <View style={{ alignItems: "center", paddingVertical: 40 }}>
@@ -1633,7 +1577,8 @@ export default function TrainerMembersScreen() {
             )}
           </ScrollView>
         </View>
-      </Modal>
+        </Animated.View>
+      )}
 
       {/* ── 메모 모달 ─────────────────────────────────────────────────────────── */}
       <Modal
@@ -2098,7 +2043,7 @@ export default function TrainerMembersScreen() {
                   setAddPtRemaining("");
                   setAddPaymentDate("");
                   setAddAmount("");
-                  setAddModal(true);
+                  openAddPanel();
                 }}
                 style={{ backgroundColor: Colors.green, borderRadius: 12, paddingVertical: 13, alignItems: "center", marginBottom: 10 }}
               >
@@ -2116,97 +2061,30 @@ export default function TrainerMembersScreen() {
       </Modal>
 
       {/* ── 기존 회원 추가 모달 ──────────────────────────────────────────── */}
-      <Modal
-        visible={addModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setAddModal(false)}
-      >
+      {addModal && (
+        <Animated.View
+          style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 998, transform: [{ translateX: addSlide }] }}
+        >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1, justifyContent: "flex-end" }}
+          style={{ flex: 1, backgroundColor: "#FFFFFF", paddingTop: insets.top }}
         >
-          <TouchableOpacity
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(0,0,0,0.4)",
-            }}
-            activeOpacity={1}
-            onPress={() => setAddModal(false)}
-          />
-          <View
-            style={{
-              backgroundColor: "#fff",
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
-              paddingTop: 20,
-              maxHeight: "92%",
-            }}
-          >
-            <View
-              style={{
-                width: 40,
-                height: 4,
-                backgroundColor: Colors.border,
-                borderRadius: 99,
-                alignSelf: "center",
-                marginBottom: 16,
-              }}
-            />
+          <View style={{ height: 52, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: "#E8EBF0" }}>
+            <TouchableOpacity onPress={closeAddPanel} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
+            </TouchableOpacity>
+            <Text style={{ fontSize: 19, fontWeight: "700", letterSpacing: -0.4, color: Colors.text }}>기존 회원 추가</Text>
+          </View>
             <ScrollView
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{
                 paddingHorizontal: 28,
+                paddingTop: 20,
                 paddingBottom: 48,
               }}
             >
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  marginBottom: 4,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 18,
-                    fontWeight: "800",
-                    color: Colors.text,
-                  }}
-                >
-                  기존 회원 추가
-                </Text>
-                <TouchableOpacity
-                  onPress={() => setAddModal(false)}
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: 15,
-                    backgroundColor: Colors.bgSub,
-                    borderWidth: 1,
-                    borderColor: Colors.border,
-                    justifyContent: "center",
-                    alignItems: "center",
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 16,
-                      color: Colors.textMuted,
-                      lineHeight: 18,
-                    }}
-                  >
-                    ✕
-                  </Text>
-                </TouchableOpacity>
-              </View>
               <Text
                 style={{
                   fontSize: 13,
@@ -2383,9 +2261,9 @@ export default function TrainerMembersScreen() {
                 </Text>
               </TouchableOpacity>
             </ScrollView>
-          </View>
         </KeyboardAvoidingView>
-      </Modal>
+        </Animated.View>
+      )}
 
       {/* ── 회원정보 수정 모달 ──────────────────────────────────────────── */}
       <Modal

@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "@react-navigation/native";
+import { router, useLocalSearchParams } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "expo-image";
 import { uploadToS3 } from "../../../utils/s3Upload";
@@ -36,6 +37,7 @@ import {
   View,
 } from "react-native";
 import { Colors } from "../../../constants/Colors";
+import { useFromNotification } from "../../../hooks/useFromNotification";
 import { API_URL } from "../../../constants/api";
 
 const SCREEN_W   = Dimensions.get("window").width - 72;
@@ -52,6 +54,8 @@ interface BodyLog {
 }
 
 export default function MemberGrowthScreen() {
+  const { from: fromParam } = useLocalSearchParams<{ from?: string }>();
+  const { fromNotif: fromNotifications, freshDate } = useFromNotification();
   const [bodyLogs, setBodyLogs]     = useState<BodyLog[]>([]);
   const [loading, setLoading]       = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -445,11 +449,22 @@ export default function MemberGrowthScreen() {
     <>
     <ScrollView
       style={{ flex: 1, backgroundColor: "#fff" }}
-      contentContainerStyle={{ padding: 20, paddingTop: 56, paddingBottom: 40 }}
+      contentContainerStyle={{ padding: 20, paddingTop: 68, paddingBottom: 40 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchBodyLogs(true)} tintColor={Colors.green} />}
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={{ fontSize: 24, fontWeight: "800", color: Colors.text, marginBottom: 20 }}>바디로그</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, marginBottom: 12 }}>
+        {fromNotifications && (
+          <TouchableOpacity
+              onPress={() => router.push("/(tabs)/member/notifications" as any)}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              style={{ marginRight: 6, marginLeft: -4 }}
+            >
+              <Text style={{ fontSize: 30, color: Colors.green, lineHeight: 34 }}>‹</Text>
+            </TouchableOpacity>
+        )}
+        <Text style={{ fontSize: 22, fontWeight: "800", color: Colors.text }}>바디 로그</Text>
+      </View>
 
       {/* 오늘 기록 입력 */}
       <View style={{ backgroundColor: Colors.bgSub, borderRadius: 14, padding: 16, marginBottom: 20, borderWidth: 1, borderColor: Colors.border }}>

@@ -3,13 +3,22 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  Dimensions,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   ScrollView,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { API_URL } from "../constants/api";
+
+const SCREEN_W = Dimensions.get("window").width;
 
 interface Comment {
   id: number;
@@ -53,6 +62,18 @@ export default function CommentSection({ targetType, targetId, date, trainerId, 
   const editRef = useRef<TextInput>(null);
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
+  const insets = useSafeAreaInsets();
+  const [panelVisible, setPanelVisible] = useState(false);
+  const slide = useRef(new Animated.Value(SCREEN_W)).current;
+  const openPanel = () => {
+    slide.setValue(SCREEN_W);
+    setPanelVisible(true);
+    Animated.timing(slide, { toValue: 0, duration: 280, useNativeDriver: true }).start();
+  };
+  const closePanel = () => {
+    Keyboard.dismiss();
+    Animated.timing(slide, { toValue: SCREEN_W, duration: 240, useNativeDriver: true }).start(() => setPanelVisible(false));
+  };
 
   useEffect(() => {
     setComments([]);
@@ -179,25 +200,62 @@ export default function CommentSection({ targetType, targetId, date, trainerId, 
   };
 
   return (
-    <View
-      style={{
-        marginTop: 16,
-        paddingTop: 16,
-        borderTopWidth: 1,
-        borderTopColor: Colors.border,
-      }}
-    >
-      <Text
+    <View style={{ marginTop: 16 }}>
+      <TouchableOpacity
+        onPress={openPanel}
+        activeOpacity={0.7}
         style={{
-          fontSize: 13,
-          fontWeight: "700",
-          color: Colors.textSub,
-          marginBottom: 10,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          borderWidth: 1,
+          borderColor: Colors.border,
+          borderRadius: 12,
+          paddingHorizontal: 14,
+          paddingVertical: 13,
+          backgroundColor: "#fff",
         }}
       >
-        댓글 {comments.length > 0 ? `(${comments.length})` : ""}
-      </Text>
+        <Text style={{ fontSize: 14, fontWeight: "700", color: Colors.text }}>
+          {comments.length > 0 ? `댓글 ${comments.length}` : "댓글 남기기"}
+        </Text>
+        <Text style={{ fontSize: 18, color: Colors.textMuted }}>›</Text>
+      </TouchableOpacity>
 
+      <Modal visible={panelVisible} transparent animationType="none" onRequestClose={closePanel}>
+        <Animated.View style={{ flex: 1, backgroundColor: "#fff", transform: [{ translateX: slide }] }}>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            style={{ flex: 1, paddingTop: insets.top }}
+          >
+            <View
+              style={{
+                height: 52,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                paddingHorizontal: 4,
+                borderBottomWidth: 1,
+                borderBottomColor: "#E8EBF0",
+              }}
+            >
+              <TouchableOpacity
+                onPress={closePanel}
+                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+              >
+                <Text style={{ fontSize: 28, color: "#2E8B57", lineHeight: 32 }}>‹</Text>
+              </TouchableOpacity>
+              <Text style={{ fontSize: 19, fontWeight: "700", letterSpacing: -0.4, color: Colors.text }}>
+                댓글{comments.length > 0 ? ` ${comments.length}` : ""}
+              </Text>
+            </View>
+
+            <ScrollView
+              ref={scrollRef}
+              style={{ flex: 1 }}
+              contentContainerStyle={{ padding: 16 }}
+              keyboardShouldPersistTaps="handled"
+            >
       {loading ? (
         <ActivityIndicator size="small" color={Colors.textMuted} />
       ) : comments.length === 0 ? (
@@ -289,8 +347,10 @@ export default function CommentSection({ targetType, targetId, date, trainerId, 
         ))
       )}
 
+            </ScrollView>
+
       {/* 댓글 입력 */}
-      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", marginTop: 4 }}>
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", padding: 12, paddingBottom: Math.max(insets.bottom, 12), borderTopWidth: 1, borderTopColor: Colors.border }}>
         <TextInput
           ref={inputRef}
           value={input}
@@ -337,6 +397,9 @@ export default function CommentSection({ targetType, targetId, date, trainerId, 
           )}
         </TouchableOpacity>
       </View>
+          </KeyboardAvoidingView>
+        </Animated.View>
+      </Modal>
     </View>
   );
 }

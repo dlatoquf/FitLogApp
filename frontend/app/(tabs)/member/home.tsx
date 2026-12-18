@@ -5,6 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   Dimensions,
   Image,
   KeyboardAvoidingView,
@@ -19,7 +20,9 @@ import {
   View,
 } from "react-native";
 import * as Application from "expo-application";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors } from "../../../constants/Colors";
+import { useFromNotification } from "../../../hooks/useFromNotification";
 import { API_URL, APP_STORE_URL, PLAY_STORE_URL } from "../../../constants/api";
 import { getWeekDates, toDateKey } from "../../../hooks/useApi";
 
@@ -70,7 +73,7 @@ const formatTime = (time?: string) => {
 
 export default function MemberHomeScreen() {
   const { from: fromParam } = useLocalSearchParams<{ from?: string }>();
-  const fromNotifications = fromParam === "notifications";
+  const { fromNotif: fromNotifications, freshDate } = useFromNotification();
   const [data, setData] = useState<MemberHomeData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -108,7 +111,33 @@ export default function MemberHomeScreen() {
   const [missions, setMissions] = useState<
     { id: number; content: string; isDone: boolean; trainerName: string }[]
   >([]);
-  const [activeTab, setActiveTab] = useState<"공지" | "식단" | "운동">("공지");
+  const insets = useSafeAreaInsets();
+  const NOTICE_W = Dimensions.get("window").width;
+  const [noticePanel, setNoticePanel] = useState(false);
+  const [notices, setNotices] = useState<
+    { id: number; content: string; createdAt: string; broadcast?: boolean }[]
+  >([]);
+  const [noticesLoading, setNoticesLoading] = useState(false);
+  const noticeSlide = useRef(new Animated.Value(NOTICE_W)).current;
+  const openNoticePanel = async () => {
+    noticeSlide.setValue(NOTICE_W);
+    setNoticePanel(true);
+    Animated.timing(noticeSlide, { toValue: 0, duration: 280, useNativeDriver: true }).start();
+    setNoticesLoading(true);
+    try {
+      const jwt = await AsyncStorage.getItem("jwt");
+      const res = await fetch(`${API_URL}/api/member/notices`, {
+        headers: { Authorization: `Bearer ${jwt}` },
+      });
+      if (res.ok) setNotices(await res.json());
+    } catch {
+    } finally {
+      setNoticesLoading(false);
+    }
+  };
+  const closeNoticePanel = () => {
+    Animated.timing(noticeSlide, { toValue: NOTICE_W, duration: 240, useNativeDriver: true }).start(() => setNoticePanel(false));
+  };
   const [eventPopupVisible, setEventPopupVisible] = useState(false);
 
   const fetchHome = async (isRefresh = false) => {
@@ -291,9 +320,9 @@ export default function MemberHomeScreen() {
     } catch {}
   };
 
+
   useFocusEffect(
     useCallback(() => {
-      setActiveTab("공지");
       fetchHome();
     }, []),
   );
@@ -301,7 +330,10 @@ export default function MemberHomeScreen() {
   useFocusEffect(
     useCallback(() => {
       (async () => {
-        const today = new Date().toISOString().slice(0, 10);
+        const now = new Date();
+        const isAugust = now.getMonth() === 7;
+        if (!isAugust) return;
+        const today = now.toISOString().slice(0, 10);
         const dismissed = await AsyncStorage.getItem("event_popup_dismissed");
         if (dismissed !== today) setEventPopupVisible(true);
       })();
@@ -322,6 +354,7 @@ export default function MemberHomeScreen() {
             const [b1, b2, b3] = parseVer(b);
             return a1 > b1 || (a1 === b1 && a2 > b2) || (a1 === b1 && a2 === b2 && a3 > b3);
           };
+          // 서버 최소버전 + 앱스토어(iOS) 최신버전 중 더 높은 값을 기준으로 안내
           let latest: string | undefined;
           try {
             const vRes = await fetch(`${API_URL}/api/app/version`);
@@ -330,10 +363,13 @@ export default function MemberHomeScreen() {
               latest = vJson.minVersion;
             }
           } catch {}
-          if (!latest) {
-            const res = await fetch("https://itunes.apple.com/lookup?id=6769366090&country=kr");
-            const json = await res.json();
-            latest = json.results?.[0]?.version;
+          if (Platform.OS === "ios") {
+            try {
+              const res = await fetch(`https://itunes.apple.com/lookup?id=6769366090&country=kr&t=${Date.now()}`);
+              const json = await res.json();
+              const storeVer: string | undefined = json.results?.[0]?.version;
+              if (storeVer && (!latest || isNewer(storeVer, latest))) latest = storeVer;
+            } catch {}
           }
           if (latest && isNewer(latest, CURRENT_VERSION)) {
             Alert.alert(
@@ -399,7 +435,7 @@ export default function MemberHomeScreen() {
         style={{ flex: 1, backgroundColor: "#fff" }}
         contentContainerStyle={{
           paddingHorizontal: 12,
-          paddingTop: 56,
+          paddingTop: 68,
           paddingBottom: 32,
         }}
         refreshControl={
@@ -417,22 +453,24 @@ export default function MemberHomeScreen() {
             justifyContent: "space-between",
             alignItems: "flex-start",
             marginBottom: 20,
+            paddingLeft: 8,
           }}
         >
           <View>
             {fromNotifications && (
               <TouchableOpacity
                 onPress={() => router.push("/(tabs)/member/notifications" as any)}
-                style={{ flexDirection: "row", alignItems: "center", marginBottom: 6, gap: 4 }}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 24 }}
+                style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", height: 44, marginBottom: 4, gap: 2, paddingRight: 12 }}
               >
-                <Text style={{ fontSize: 18, color: Colors.green, fontWeight: "700" }}>‹</Text>
+                <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
                 <Text style={{ fontSize: 15, color: Colors.green, fontWeight: "600" }}>알림</Text>
               </TouchableOpacity>
             )}
             <Text
               style={{ fontSize: 14, color: Colors.textMuted, marginBottom: 2 }}
             >
-              안녕하세요 👋
+              안녕하세요
             </Text>
             <Text
               style={{ fontSize: 24, fontWeight: "800", color: Colors.text }}
@@ -447,6 +485,22 @@ export default function MemberHomeScreen() {
               </Text>
             )}
           </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <TouchableOpacity
+              onPress={openNoticePanel}
+              style={{
+                height: 36,
+                paddingHorizontal: 14,
+                justifyContent: "center",
+                alignItems: "center",
+                backgroundColor: Colors.bgSub,
+                borderRadius: 18,
+                borderWidth: 1,
+                borderColor: Colors.border,
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: "700", color: Colors.textSub }}>공지</Text>
+            </TouchableOpacity>
           <TouchableOpacity
             onPress={() => router.push("/(tabs)/member/notifications")}
             style={{
@@ -527,6 +581,7 @@ export default function MemberHomeScreen() {
               />
             )}
           </TouchableOpacity>
+          </View>
         </View>
 
         {/* 트레이너 미연결 시 연결 버튼 */}
@@ -718,8 +773,9 @@ export default function MemberHomeScreen() {
               textAlign: "center",
             }}
           >
-            이번 주 {weekWorkoutDates.size}일 운동했어요{" "}
-            {weekWorkoutDates.size >= 3 ? "🔥" : ""}
+            {weekWorkoutDates.size === 0
+              ? "이번 주 첫 운동을 기록해보세요 💪"
+              : `이번 주 ${weekWorkoutDates.size}일 운동했어요 ${weekWorkoutDates.size >= 3 ? "🔥" : ""}`}
           </Text>
         </View>
 
@@ -810,100 +866,8 @@ export default function MemberHomeScreen() {
           )}
         </View>
 
-        {/* 탭 바: 공지 | 식단 | 운동 */}
-        <View
-          style={{
-            flexDirection: "row",
-            borderBottomWidth: 1,
-            borderBottomColor: Colors.border,
-            marginBottom: 14,
-          }}
-        >
-          {(["공지", "식단", "운동"] as const).map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              onPress={() => setActiveTab(tab)}
-              style={{
-                flex: 1,
-                alignItems: "center",
-                paddingBottom: 10,
-                borderBottomWidth: 2,
-                borderBottomColor:
-                  activeTab === tab ? Colors.blue : "transparent",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 14,
-                  fontWeight: activeTab === tab ? "700" : "500",
-                  color: activeTab === tab ? Colors.blue : Colors.textMuted,
-                }}
-              >
-                {tab}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* 탭 콘텐츠 */}
-        {activeTab === "공지" && (
-          <View>
-            {/* 공지사항 */}
-            <TouchableOpacity
-              onPress={() => router.push("/(tabs)/member/notices" as any)}
-              style={{
-                backgroundColor: "#FFFBEB",
-                borderRadius: 12,
-                paddingVertical: 12,
-                paddingHorizontal: 14,
-                borderWidth: 1,
-                borderColor: "#FDE68A",
-                marginBottom: 10,
-              }}
-              activeOpacity={0.8}
-            >
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  marginBottom: 6,
-                }}
-              >
-                <Text
-                  style={{ fontSize: 12, fontWeight: "800", color: "#B45309" }}
-                >
-                  트레이너 공지
-                </Text>
-                <Text style={{ fontSize: 11, color: "#B45309" }}>더보기 →</Text>
-              </View>
-              {latestNotice ? (
-                <>
-                  <Text
-                    style={{ fontSize: 13, color: Colors.text, lineHeight: 20 }}
-                    numberOfLines={2}
-                  >
-                    {latestNotice.content}
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 10,
-                      color: Colors.textPlaceholder,
-                      marginTop: 4,
-                    }}
-                  >
-                    {latestNotice.createdAt}
-                  </Text>
-                </>
-              ) : (
-                <Text style={{ fontSize: 13, color: Colors.textMuted }}>
-                  아직 등록된 공지가 없어요
-                </Text>
-              )}
-            </TouchableOpacity>
-
             {/* 챌린지 — 컴팩트 */}
-            <View
+            {missions.length > 0 && <View
               style={{
                 backgroundColor: "#fff7ed",
                 borderRadius: 12,
@@ -918,7 +882,7 @@ export default function MemberHomeScreen() {
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  marginBottom: missions.length > 0 ? 8 : 0,
+                  marginBottom: 8,
                 }}
               >
                 <Text
@@ -939,11 +903,7 @@ export default function MemberHomeScreen() {
                   </Text>
                 )}
               </View>
-              {missions.length === 0 ? (
-                <Text style={{ fontSize: 12, color: "#f9731688" }}>
-                  아직 챌린지가 없어요
-                </Text>
-              ) : (
+              {(
                 missions.map((m) => (
                   <View
                     key={m.id}
@@ -1028,184 +988,148 @@ export default function MemberHomeScreen() {
                   모두 완료! 🎉
                 </Text>
               )}
+            </View>}
+
+        {/* 트레이너 피드백 (식단 + 운동 통합) */}
+        {(() => {
+          const items: { kind: string; date: string; content: string; route: string }[] = [
+            latestFeedback && { kind: "식단", date: latestFeedback.date, content: latestFeedback.content, route: "/(tabs)/member/diet" },
+            latestWorkoutFeedback && { kind: "운동", date: latestWorkoutFeedback.date, content: latestWorkoutFeedback.content, route: "/(tabs)/member/workout" },
+          ]
+            .filter(Boolean)
+            .sort((a: any, b: any) => String(b.date).localeCompare(String(a.date))) as any;
+          return (
+            <View
+              style={{
+                backgroundColor: "#fff",
+                borderRadius: 14,
+                padding: 14,
+                marginBottom: 12,
+                borderWidth: 1,
+                borderColor: Colors.border,
+              }}
+            >
+              <Text style={{ fontSize: 14, fontWeight: "700", color: Colors.textSub, marginBottom: 4 }}>
+                트레이너 피드백
+              </Text>
+              {items.length === 0 ? (
+                <View style={{ alignItems: "center", paddingVertical: 28 }}>
+                  <Text style={{ fontSize: 14, fontWeight: "700", color: Colors.text, marginBottom: 4 }}>
+                    아직 피드백이 없어요
+                  </Text>
+                  <Text style={{ fontSize: 12, color: Colors.textMuted }}>
+                    식단·운동 피드백이 생기면 여기에 모여요
+                  </Text>
+                </View>
+              ) : (
+                items.map((it, i) => (
+                  <TouchableOpacity
+                    key={it.kind}
+                    onPress={() => router.push(it.route as any)}
+                    style={{
+                      paddingTop: 12,
+                      paddingBottom: i < items.length - 1 ? 12 : 2,
+                      borderBottomWidth: i < items.length - 1 ? 1 : 0,
+                      borderBottomColor: Colors.border,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6, gap: 6 }}>
+                      <View
+                        style={{
+                          backgroundColor: it.kind === "식단" ? "#FEF3C7" : Colors.blueBg,
+                          borderRadius: 6,
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 11,
+                            fontWeight: "700",
+                            color: it.kind === "식단" ? "#B45309" : Colors.blue,
+                          }}
+                        >
+                          {it.kind}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 11, color: Colors.textMuted }}>{it.date}</Text>
+                      <Text style={{ fontSize: 16, color: Colors.textPlaceholder, marginLeft: "auto" }}>›</Text>
+                    </View>
+                    <Text style={{ fontSize: 13, color: Colors.text, lineHeight: 20 }} numberOfLines={3}>
+                      {it.content}
+                    </Text>
+                  </TouchableOpacity>
+                ))
+              )}
             </View>
-          </View>
-        )}
-
-        {activeTab === "식단" && (
-          <View>
-            {latestFeedback ? (
-              <TouchableOpacity
-                onPress={() => router.push("/(tabs)/member/diet")}
-                style={{
-                  backgroundColor: Colors.greenLight,
-                  borderRadius: 12,
-                  padding: 14,
-                  borderWidth: 1,
-                  borderColor: Colors.green + "44",
-                  marginBottom: 10,
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    marginBottom: 6,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "800",
-                      color: Colors.green,
-                    }}
-                  >
-                    트레이너 식단 피드백
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 10,
-                      color: Colors.textMuted,
-                      marginLeft: "auto",
-                    }}
-                  >
-                    {latestFeedback.date}
-                  </Text>
-                </View>
-                <Text
-                  style={{ fontSize: 13, color: Colors.text, lineHeight: 20 }}
-                  numberOfLines={3}
-                >
-                  {latestFeedback.content}
-                </Text>
-              </TouchableOpacity>
-            ) : (
-              <View style={{ alignItems: "center", paddingVertical: 40 }}>
-                <Text
-                  style={{
-                    fontSize: 14,
-                    fontWeight: "700",
-                    color: Colors.text,
-                    marginBottom: 4,
-                  }}
-                >
-                  식단 피드백이 없어요
-                </Text>
-                <Text style={{ fontSize: 12, color: Colors.textMuted }}>
-                  트레이너가 식단 피드백을 남기면 여기에 표시돼요
-                </Text>
-              </View>
-            )}
-            <TouchableOpacity
-              onPress={() => router.push("/(tabs)/member/diet")}
-              style={{
-                borderWidth: 1,
-                borderColor: Colors.border,
-                borderRadius: 10,
-                paddingVertical: 10,
-                alignItems: "center",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 13,
-                  color: Colors.textSub,
-                  fontWeight: "600",
-                }}
-              >
-                식단 전체 보기 →
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {activeTab === "운동" && (
-          <View>
-            {latestWorkoutFeedback ? (
-              <TouchableOpacity
-                onPress={() => router.push("/(tabs)/member/workout" as any)}
-                style={{
-                  backgroundColor: Colors.greenLight,
-                  borderRadius: 12,
-                  padding: 14,
-                  borderWidth: 1,
-                  borderColor: Colors.green + "44",
-                  marginBottom: 10,
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    marginBottom: 6,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "800",
-                      color: Colors.green,
-                    }}
-                  >
-                    트레이너 운동 피드백
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 10,
-                      color: Colors.textMuted,
-                      marginLeft: "auto",
-                    }}
-                  >
-                    {latestWorkoutFeedback.date}
-                  </Text>
-                </View>
-                <Text
-                  style={{ fontSize: 13, color: Colors.text, lineHeight: 20 }}
-                  numberOfLines={3}
-                >
-                  {latestWorkoutFeedback.content}
-                </Text>
-              </TouchableOpacity>
-            ) : (
-              <View style={{ alignItems: "center", paddingVertical: 40 }}>
-                <Text
-                  style={{
-                    fontSize: 14,
-                    fontWeight: "700",
-                    color: Colors.text,
-                    marginBottom: 4,
-                  }}
-                >
-                  운동 피드백이 없어요
-                </Text>
-                <Text style={{ fontSize: 12, color: Colors.textMuted }}>
-                  트레이너가 운동 피드백을 남기면 여기에 표시돼요
-                </Text>
-              </View>
-            )}
-            <TouchableOpacity
-              onPress={() => router.push("/(tabs)/member/workout" as any)}
-              style={{
-                borderWidth: 1,
-                borderColor: Colors.border,
-                borderRadius: 10,
-                paddingVertical: 10,
-                alignItems: "center",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 13,
-                  color: Colors.textSub,
-                  fontWeight: "600",
-                }}
-              >
-                운동일지 전체 보기 →
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
+          );
+        })()}
       </ScrollView>
+
+      {/* 공지사항 오른쪽 슬라이드 패널 */}
+      {noticePanel && (
+        <Animated.View
+          style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 998, transform: [{ translateX: noticeSlide }] }}
+        >
+          <View style={{ flex: 1, backgroundColor: "#FFFFFF", paddingTop: insets.top }}>
+            <View
+              style={{
+                height: 52,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+                paddingHorizontal: 4,
+                borderBottomWidth: 1,
+                borderBottomColor: "#E8EBF0",
+              }}
+            >
+              <TouchableOpacity
+                onPress={closeNoticePanel}
+                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+              >
+                <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
+              </TouchableOpacity>
+              <Text style={{ fontSize: 19, fontWeight: "700", letterSpacing: -0.4, color: Colors.text }}>공지사항</Text>
+            </View>
+            <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+              {noticesLoading ? (
+                <ActivityIndicator color={Colors.green} style={{ marginTop: 40 }} />
+              ) : notices.length === 0 ? (
+                <View style={{ alignItems: "center", paddingTop: 60 }}>
+                  <Text style={{ fontSize: 32, marginBottom: 12 }}>📢</Text>
+                  <Text style={{ fontSize: 15, color: Colors.textMuted }}>아직 공지사항이 없어요</Text>
+                </View>
+              ) : (
+                notices.map((n) => (
+                  <View
+                    key={n.id}
+                    style={{
+                      backgroundColor: "#FFFBEB",
+                      borderRadius: 14,
+                      padding: 14,
+                      marginBottom: 12,
+                      borderWidth: 1,
+                      borderColor: "#FDE68A",
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 }}>
+                      {n.broadcast ? (
+                        <View style={{ backgroundColor: Colors.green + "20", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
+                          <Text style={{ fontSize: 11, color: Colors.green, fontWeight: "700" }}>전체 공지</Text>
+                        </View>
+                      ) : (
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: "#B45309" }}>📢 공지</Text>
+                      )}
+                      <Text style={{ fontSize: 11, color: Colors.textPlaceholder }}>{n.createdAt}</Text>
+                    </View>
+                    <Text style={{ fontSize: 14, color: Colors.text, lineHeight: 22 }}>{n.content}</Text>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </Animated.View>
+      )}
 
       {/* 트레이너 코드 입력 모달 */}
       <Modal visible={showTrainerConnect} animationType="slide" transparent>

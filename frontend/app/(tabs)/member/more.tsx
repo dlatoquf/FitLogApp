@@ -245,11 +245,11 @@ export default function MemberMoreScreen() {
 
   return (
     <>
-      <ScrollView style={{ flex: 1, backgroundColor: "#fff" }} contentContainerStyle={{ paddingTop: 56, paddingBottom: 48 }}>
+      <ScrollView style={{ flex: 1, backgroundColor: "#fff" }} contentContainerStyle={{ paddingTop: 68, paddingBottom: 48 }}>
         {/* 헤더 */}
-        <Text style={{ fontSize: 22, fontWeight: "800", color: Colors.text, paddingHorizontal: 20, marginBottom: 20 }}>
-          내정보
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, paddingHorizontal: 20, marginBottom: 12 }}>
+          <Text style={{ fontSize: 22, fontWeight: "800", color: Colors.text }}>내정보</Text>
+        </View>
 
         {/* 프로필 카드 */}
         <View style={{
@@ -384,7 +384,7 @@ export default function MemberMoreScreen() {
         {/* 앱 정보 */}
         <FlatSectionHeader title="앱 정보" />
         <View style={{ borderTopWidth: 1, borderColor: Colors.border }}>
-          <FlatRow label="버전" right="3.2.0" last={false} />
+          <FlatRow label="버전" right="4.0.0" last={false} />
           <FlatRow label="이용약관" onPress={() => Linking.openURL("https://dlatoquf.github.io/FitLogApp/docs/terms.html")} showArrow last={false} />
           <FlatRow label="개인정보처리방침" onPress={() => Linking.openURL("https://dlatoquf.github.io/FitLogApp/docs/privacy.html")} showArrow last />
         </View>

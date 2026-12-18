@@ -121,6 +121,7 @@ export default function TrainerNotificationsScreen() {
         console.log("[Notif Press Trainer]", JSON.stringify({ type: n.type, targetType: n.targetType, targetId: n.targetId, memberId: n.memberId, targetDate: n.targetDate }));
         await markOneRead(n.notificationId);
         const from = "notifications";
+        const endParam = String(n.content ?? "").includes("댓글") ? "&end=1" : "";
         if (n.type === "NEW_MEMBER" || n.type === "MEMBER_DELETED" || n.type === "MEMBER_DISCONNECT") {
             router.push(`/(tabs)/trainer/member-detail?id=${n.targetId}&from=${from}` as any); return;
         }
@@ -128,7 +129,7 @@ export default function TrainerNotificationsScreen() {
             const id = n.memberId ?? n.targetId;
             const dateParam = n.targetDate ? `&date=${n.targetDate}` : "";
             if (id) {
-                router.push(`/(tabs)/trainer/member-detail?id=${id}&initialTab=1${dateParam}&from=${from}` as any);
+                router.push(`/(tabs)/trainer/member-detail?id=${id}&initialTab=1${dateParam}&from=${from}${endParam}` as any);
             } else {
                 router.push({ pathname: "/(tabs)/trainer/members", params: { from } } as any);
             }
@@ -137,7 +138,7 @@ export default function TrainerNotificationsScreen() {
         if (n.type === "WORKOUT_LOG") {
             const id = n.memberId ?? n.targetId;
             const dateParam = n.targetDate ? `&date=${n.targetDate}` : "";
-            router.push(`/(tabs)/trainer/member-detail?id=${id}&initialTab=0${dateParam}&from=${from}` as any); return;
+            router.push(`/(tabs)/trainer/member-detail?id=${id}&initialTab=0${dateParam}&from=${from}${endParam}` as any); return;
         }
         if (n.type === "MISSION_DONE") {
             const id = n.memberId ?? n.targetId;
@@ -189,7 +190,7 @@ export default function TrainerNotificationsScreen() {
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                         <TouchableOpacity onPress={() => router.back()} style={{ marginRight: 4 }}>
-                            <Text style={{ fontSize: 20, color: Colors.text }}>←</Text>
+                            <Text style={{ fontSize: 26, color: Colors.green }}>‹</Text>
                         </TouchableOpacity>
                         <Text style={{ fontSize: 20, fontWeight: "800", color: Colors.text }}>알림</Text>
                         {unreadCount > 0 && (

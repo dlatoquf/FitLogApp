@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Alert,
   Clipboard,
+  Animated,
   Dimensions,
   Image,
   KeyboardAvoidingView,
@@ -302,6 +303,12 @@ export default function TrainerHomeScreen() {
 
   // 결제 추가 모달
   const [payAddModal, setPayAddModal] = useState(false);
+  const PAY_SCREEN_W = Dimensions.get("window").width;
+  const payAddSlide = useRef(new Animated.Value(PAY_SCREEN_W)).current;
+  const closePayAddPanel = () => {
+    setPayExpiredMode(false);
+    Animated.timing(payAddSlide, { toValue: PAY_SCREEN_W, duration: 240, useNativeDriver: true }).start(() => setPayAddModal(false));
+  };
   const [payMembers, setPayMembers] = useState<Member[]>([]);
   const [payManualMembers, setPayManualMembers] = useState<ManualMemberItem[]>(
     [],
@@ -338,12 +345,18 @@ export default function TrainerHomeScreen() {
     monthRevenueDetails: any[];
   } | null>(null);
   const [loadingRevenue, setLoadingRevenue] = useState(false);
+  const [revMenuOpen, setRevMenuOpen] = useState(false);
 
   // ── 월 레이블 / 키 헬퍼 ────────────────────────────────────────────────────
   const getMonthLabel = (offset: number): string => {
     const d = new Date();
     d.setMonth(d.getMonth() + offset);
     return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
+  };
+  const getShortMonthLabel = (offset: number): string => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + offset);
+    return `${d.getMonth() + 1}월`;
   };
   const getMonthKey = (offset: number): string => {
     const d = new Date();
@@ -703,7 +716,9 @@ export default function TrainerHomeScreen() {
     setPayCombinedMembers([]);
     setPayPtExpiredMembers([]);
     setPayMembersLoading(true);
+    payAddSlide.setValue(PAY_SCREEN_W);
     setPayAddModal(true);
+    Animated.timing(payAddSlide, { toValue: 0, duration: 280, useNativeDriver: true }).start();
     try {
       const jwt = await AsyncStorage.getItem("jwt");
       const [membersRes, manualRes] = await Promise.all([
@@ -868,7 +883,7 @@ export default function TrainerHomeScreen() {
         memberName = paySelectedMember.user.name;
       }
 
-      setPayAddModal(false);
+      closePayAddPanel();
       setPaySelectedMember(null);
       setPaySelectedManualMember(null);
       setPaySessionsInput("");
@@ -926,7 +941,7 @@ export default function TrainerHomeScreen() {
         }),
       });
       if (!res.ok) throw new Error("등록 실패");
-      setPayAddModal(false);
+      closePayAddPanel();
       setPayMemberType("existing");
       setPayNewName("");
       setPayNewPhone("");
@@ -951,7 +966,10 @@ export default function TrainerHomeScreen() {
   useFocusEffect(
     useCallback(() => {
       (async () => {
-        const today = new Date().toISOString().slice(0, 10);
+        const now = new Date();
+        const isAugust = now.getMonth() === 7; // 0-indexed, 7 = 8월
+        if (!isAugust) return;
+        const today = now.toISOString().slice(0, 10);
         const dismissed = await AsyncStorage.getItem("event_popup_dismissed");
         if (dismissed !== today) setEventPopupVisible(true);
       })();
@@ -981,11 +999,14 @@ export default function TrainerHomeScreen() {
               latest = vJson.minVersion;
             }
           } catch {}
-          // 백엔드 실패 시 iTunes 폴백
-          if (!latest) {
-            const res = await fetch("https://itunes.apple.com/lookup?id=6769366090&country=kr");
-            const json = await res.json();
-            latest = json.results?.[0]?.version;
+          // 서버 최소버전 + 앱스토어(iOS) 최신버전 중 더 높은 값을 기준으로 안내
+          if (Platform.OS === "ios") {
+            try {
+              const res = await fetch(`https://itunes.apple.com/lookup?id=6769366090&country=kr&t=${Date.now()}`);
+              const json = await res.json();
+              const storeVer: string | undefined = json.results?.[0]?.version;
+              if (storeVer && (!latest || isNewer(storeVer, latest))) latest = storeVer;
+            } catch {}
           }
           if (latest && isNewer(latest, CURRENT_VERSION)) {
             Alert.alert(
@@ -1099,13 +1120,14 @@ export default function TrainerHomeScreen() {
             justifyContent: "space-between",
             alignItems: "flex-start",
             marginBottom: 16,
+            paddingLeft: 8,
           }}
         >
           <View>
             <Text
               style={{ fontSize: 14, color: Colors.textMuted, marginBottom: 2 }}
             >
-              안녕하세요 👋
+              안녕하세요
             </Text>
             <View
               style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
@@ -1494,7 +1516,6 @@ export default function TrainerHomeScreen() {
                       flexDirection: "row",
                       alignItems: "center",
                       justifyContent: "space-between",
-                      flexWrap: "wrap",
                       gap: 6,
                       marginBottom: 10,
                     }}
@@ -1504,6 +1525,7 @@ export default function TrainerHomeScreen() {
                         flexDirection: "row",
                         alignItems: "center",
                         gap: 6,
+                        flexShrink: 1,
                       }}
                     >
                       <TouchableOpacity
@@ -1519,17 +1541,25 @@ export default function TrainerHomeScreen() {
                           ‹
                         </Text>
                       </TouchableOpacity>
-                      <Text
-                        style={{
-                          fontSize: 14,
-                          fontWeight: "700",
-                          color: Colors.text,
-                        }}
+                      <TouchableOpacity
+                        onPress={() => setRevMenuOpen((v) => !v)}
+                        style={{ flexDirection: "row", alignItems: "center", gap: 3, flexShrink: 1 }}
                       >
-                        {isCurrentMonth
-                          ? "이번 달 매출"
-                          : `${getMonthLabel(revenueMonthOffset)} 매출`}
-                      </Text>
+                        <Text
+                          numberOfLines={1}
+                          style={{
+                            fontSize: 14,
+                            fontWeight: "700",
+                            color: Colors.text,
+                            flexShrink: 1,
+                          }}
+                        >
+                          {isCurrentMonth
+                            ? "이번 달 매출"
+                            : `${getShortMonthLabel(revenueMonthOffset)} 매출`}
+                        </Text>
+                        <Text style={{ fontSize: 14, color: Colors.textSub }}>{revMenuOpen ? "▴" : "▾"}</Text>
+                      </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => {
                           const next = revenueMonthOffset + 1;
@@ -1556,8 +1586,8 @@ export default function TrainerHomeScreen() {
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
-                        flexWrap: "wrap",
                         gap: 5,
+                        flexShrink: 0,
                       }}
                     >
                       {/* 목표 매출 수정 */}
@@ -1597,27 +1627,59 @@ export default function TrainerHomeScreen() {
                         }}
                       >
                         <Text style={{ fontSize: 11, fontWeight: "700", color: Colors.textMuted }}>
-                          📄 PDF
+                          PDF
                         </Text>
                       </TouchableOpacity>
                       {/* 결제 추가 */}
                       <TouchableOpacity
                         onPress={handlePayButtonPress}
+                        accessibilityLabel="결제 추가"
+                        hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
                         style={{
                           backgroundColor: Colors.green,
+                          borderRadius: 8,
                           paddingHorizontal: 8,
                           paddingVertical: 4,
-                          borderRadius: 8,
                           borderWidth: 1,
                           borderColor: Colors.green,
                         }}
                       >
                         <Text style={{ fontSize: 11, fontWeight: "700", color: "#fff" }}>
-                          + 결제 추가
+                          결제 추가
                         </Text>
                       </TouchableOpacity>
                     </View>
                   </View>
+
+                  {revMenuOpen && (
+                    <View style={{ borderWidth: 1, borderColor: Colors.border, borderRadius: 10, backgroundColor: "#fff", marginBottom: 10, maxHeight: 200, overflow: "hidden" }}>
+                      <ScrollView nestedScrollEnabled>
+                        {Array.from({ length: 12 }, (_, k) => -k).map((off) => {
+                          const sel = off === revenueMonthOffset;
+                          return (
+                            <TouchableOpacity
+                              key={off}
+                              onPress={() => {
+                                setRevMenuOpen(false);
+                                setRevenueMonthOffset(off);
+                                if (off === 0) setSelectedMonthRevenue(null);
+                                else {
+                                  setSelectedMonthRevenue(null);
+                                  fetchMonthRevenue(off);
+                                }
+                              }}
+                              style={{ paddingVertical: 11, paddingHorizontal: 14, flexDirection: "row", justifyContent: "space-between", backgroundColor: sel ? Colors.greenLight : "#fff" }}
+                            >
+                              <Text style={{ fontSize: 14, fontWeight: sel ? "800" : "500", color: sel ? Colors.green : Colors.text }}>
+                                {getMonthLabel(off)}{off === 0 ? " (이번 달)" : ""}
+                              </Text>
+                              {sel && <Text style={{ color: Colors.green, fontWeight: "800" }}>✓</Text>}
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+                  )}
 
                   {loadingRevenue ? (
                     <View style={{ paddingVertical: 20, alignItems: "center" }}>
@@ -1642,7 +1704,7 @@ export default function TrainerHomeScreen() {
                         >
                           {Number(displayRevenue).toLocaleString()}원
                         </Text>
-                        {isCurrentMonth && data?.goalRevenue != null && (
+                        {data?.goalRevenue != null && (
                           <>
                             <Text
                               style={{ fontSize: 14, color: Colors.textMuted }}
@@ -1665,7 +1727,7 @@ export default function TrainerHomeScreen() {
                           </>
                         )}
                       </View>
-                      {isCurrentMonth && data?.goalRevenue != null && (
+                      {data?.goalRevenue != null && (
                         <ProgressBar
                           pct={Math.round(
                             (displayRevenue / data.goalRevenue) * 100,
@@ -2437,12 +2499,12 @@ export default function TrainerHomeScreen() {
       <Modal
         visible={goalModal}
         transparent
-        animationType="slide"
+        animationType="fade"
         onRequestClose={() => setGoalModal(false)}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1, justifyContent: "flex-end" }}
+          style={{ flex: 1, justifyContent: "center", paddingHorizontal: 24 }}
         >
           <TouchableOpacity
             style={{
@@ -2451,7 +2513,7 @@ export default function TrainerHomeScreen() {
               left: 0,
               right: 0,
               bottom: 0,
-              backgroundColor: "rgba(0,0,0,0.4)",
+              backgroundColor: "rgba(0,0,0,0.5)",
             }}
             activeOpacity={1}
             onPress={() => setGoalModal(false)}
@@ -2459,29 +2521,10 @@ export default function TrainerHomeScreen() {
           <View
             style={{
               backgroundColor: "#fff",
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
-              padding: 28,
-              paddingBottom: Math.max(insets.bottom, 28),
+              borderRadius: 20,
+              padding: 24,
             }}
           >
-            {/* 핸들 바 */}
-            <GestureDetector gesture={goalDragGesture}>
-              <TouchableOpacity
-                activeOpacity={1}
-                onPress={() => setGoalModal(false)}
-                style={{ alignItems: "center", paddingBottom: 12 }}
-              >
-                <View
-                  style={{
-                    width: 40,
-                    height: 4,
-                    backgroundColor: Colors.border,
-                    borderRadius: 99,
-                  }}
-                />
-              </TouchableOpacity>
-            </GestureDetector>
 
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -2575,74 +2618,30 @@ export default function TrainerHomeScreen() {
       </Modal>
 
       {/* ── 결제 추가 모달 ──────────────────────────────────────────────── */}
-      <Modal
-        visible={payAddModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => { setPayAddModal(false); setPayExpiredMode(false); }}
-      >
+      {payAddModal && (
+        <Animated.View
+          style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 998, transform: [{ translateX: payAddSlide }] }}
+        >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
-          style={{ flex: 1, justifyContent: "flex-end" }}
+          style={{ flex: 1, backgroundColor: "#FFFFFF", paddingTop: insets.top }}
         >
-          <TouchableOpacity
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(0,0,0,0.4)",
-            }}
-            activeOpacity={1}
-            onPress={() => setPayAddModal(false)}
-          />
-          <View
-            style={{
-              backgroundColor: "#fff",
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
-              paddingTop: 20,
-              maxHeight: "88%",
-            }}
-          >
-            {/* 핸들 바 */}
-            <GestureDetector gesture={payAddDragGesture}>
-              <TouchableOpacity
-                activeOpacity={1}
-                onPress={() => setPayAddModal(false)}
-                style={{ alignItems: "center", paddingBottom: 12 }}
-              >
-                <View
-                  style={{
-                    width: 40,
-                    height: 4,
-                    backgroundColor: Colors.border,
-                    borderRadius: 99,
-                  }}
-                />
-              </TouchableOpacity>
-            </GestureDetector>
-
+          <View style={{ height: 52, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: "#E8EBF0" }}>
+            <TouchableOpacity onPress={closePayAddPanel} style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
+            </TouchableOpacity>
+            <Text style={{ fontSize: 19, fontWeight: "700", letterSpacing: -0.4, color: Colors.text }}>결제 추가</Text>
+          </View>
             <ScrollView
               ref={payScrollRef}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{
                 paddingHorizontal: 24,
+                paddingTop: 16,
                 paddingBottom: 48,
               }}
             >
-              <Text
-                style={{
-                  fontSize: 18,
-                  fontWeight: "800",
-                  color: Colors.text,
-                  marginBottom: 16,
-                }}
-              >
-                결제 추가
-              </Text>
 
               {/* 기존 회원 / 신규 회원 탭 */}
               <View
@@ -2884,7 +2883,7 @@ export default function TrainerHomeScreen() {
                       {payCombinedMembers.length === 0 && (
                           <TouchableOpacity
                             onPress={() => {
-                              setPayAddModal(false);
+                              closePayAddPanel();
                               router.push("/(tabs)/trainer/members");
                             }}
                             style={{
@@ -3176,7 +3175,6 @@ export default function TrainerHomeScreen() {
                 </Text>
               </TouchableOpacity>
             </ScrollView>
-          </View>
         </KeyboardAvoidingView>
 
         {/* ── PT 만료 회원 팝업 (payAddModal 내부 오버레이) ── */}
@@ -3245,7 +3243,8 @@ export default function TrainerHomeScreen() {
             </TouchableOpacity>
           </TouchableOpacity>
         )}
-      </Modal>
+        </Animated.View>
+      )}
 
       {/* 수업 처리 모달 */}
       <Modal

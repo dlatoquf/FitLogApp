@@ -6,6 +6,8 @@ import React, { useEffect, useRef, useState } from "react";
 import * as ExpoClipboard from "expo-clipboard";
 import {
   Alert,
+  Animated,
+  Dimensions,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -42,6 +44,18 @@ export default function TrainerMoreScreen() {
   const [profile, setProfile] = useState<TrainerProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [editMounted, setEditMounted] = useState(false);
+  const editSlide = useRef(new Animated.Value(Dimensions.get("window").width)).current;
+  useEffect(() => {
+    const W = Dimensions.get("window").width;
+    if (showEditModal) {
+      editSlide.setValue(W);
+      setEditMounted(true);
+      Animated.timing(editSlide, { toValue: 0, duration: 280, useNativeDriver: true }).start();
+    } else if (editMounted) {
+      Animated.timing(editSlide, { toValue: W, duration: 240, useNativeDriver: true }).start(() => setEditMounted(false));
+    }
+  }, [showEditModal]);
   const startTimeScrollRef = useRef<ScrollView>(null);
   const endTimeScrollRef = useRef<ScrollView>(null);
   const [editForm, setEditForm] = useState({
@@ -159,7 +173,7 @@ export default function TrainerMoreScreen() {
 
   useEffect(() => {
     fetchProfile();
-    checkSheetsConnection();
+    // checkSheetsConnection(); // Google Sheets 연동 일시 비활성화
   }, []);
 
   // Google OAuth 응답 처리
@@ -479,7 +493,7 @@ export default function TrainerMoreScreen() {
         style={{ flex: 1, backgroundColor: "#fff" }}
         contentContainerStyle={{
           padding: 16,
-          paddingTop: 52,
+          paddingTop: 68,
           paddingBottom: 36,
         }}
       >
@@ -488,7 +502,8 @@ export default function TrainerMoreScreen() {
             fontSize: 22,
             fontWeight: "800",
             color: Colors.text,
-            marginBottom: 16,
+            paddingHorizontal: 4,
+            marginBottom: 20,
           }}
         >
           더보기
@@ -685,8 +700,9 @@ export default function TrainerMoreScreen() {
           );
         })()}
 
-        {/* 연동 */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 20, marginBottom: 4, paddingHorizontal: 4 }}>
+        {/* 연동 (Google Sheets) — 일단 비활성화 */}
+        {/*
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 20, marginBottom: 4, paddingHorizontal: 4 }}>
           <Text style={{ fontSize: 12, fontWeight: "700", color: Colors.textMuted }}>연동</Text>
           <TouchableOpacity
             onPress={() => Alert.alert(
@@ -742,11 +758,12 @@ export default function TrainerMoreScreen() {
             </>
           )}
         </View>
+        */}
 
         {/* 앱 정보 */}
         <FlatSectionHeader title="앱 정보" />
         <View style={{ backgroundColor: "#fff", marginBottom: 8 }}>
-          <FlatRow label="버전" right={<Text style={{ fontSize: 13, color: Colors.textMuted }}>3.2.0</Text>} />
+          <FlatRow label="버전" right={<Text style={{ fontSize: 13, color: Colors.textMuted }}>4.0.0</Text>} />
           <FlatRow label="사용가이드" onPress={openGuide} showArrow />
           <FlatRow label="이용약관" onPress={() => Linking.openURL("https://dlatoquf.github.io/FitLogApp/docs/terms.html")} showArrow />
           <FlatRow label="개인정보처리방침" onPress={() => Linking.openURL("https://dlatoquf.github.io/FitLogApp/docs/privacy.html")} showArrow />
@@ -808,56 +825,22 @@ export default function TrainerMoreScreen() {
         </TouchableOpacity>
 
         {/* 프로필 수정 모달 */}
-        <Modal visible={showEditModal} transparent animationType="slide">
+        <Modal visible={editMounted} transparent animationType="none" onRequestClose={() => setShowEditModal(false)}>
+          <Animated.View style={{ flex: 1, backgroundColor: "#fff", transform: [{ translateX: editSlide }] }}>
           <KeyboardAvoidingView
-            style={{
-              flex: 1,
-              backgroundColor: "rgba(0,0,0,0.4)",
-              justifyContent: "flex-end",
-            }}
+            style={{ flex: 1, paddingTop: insets.top }}
             behavior={Platform.OS === "ios" ? "padding" : "height"}
           >
-            <TouchableOpacity
-              style={{ flex: 1 }}
-              activeOpacity={1}
-              onPress={() => setShowEditModal(false)}
-            />
-            <GestureDetector
-              gesture={Gesture.Pan().runOnJS(true).onEnd((e) => {
-                if (e.translationY > 60) setShowEditModal(false);
-              })}
-            >
-            <View
-              style={{
-                backgroundColor: "#fff",
-                borderTopLeftRadius: 24,
-                borderTopRightRadius: 24,
-                padding: 24,
-                paddingBottom: 40,
-                maxHeight: "80%",
-              }}
-            >
-              <ScrollView keyboardShouldPersistTaps="handled">
-                <View
-                  style={{
-                    width: 40,
-                    height: 4,
-                    backgroundColor: Colors.border,
-                    borderRadius: 99,
-                    alignSelf: "center",
-                    marginBottom: 16,
-                  }}
-                />
-                <Text
-                  style={{
-                    fontSize: 18,
-                    fontWeight: "800",
-                    color: Colors.text,
-                    marginBottom: 16,
-                  }}
-                >
-                  프로필 수정
-                </Text>
+            <View style={{ height: 52, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: "#E8EBF0" }}>
+              <TouchableOpacity
+                onPress={() => setShowEditModal(false)}
+                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+              >
+                <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
+              </TouchableOpacity>
+              <Text style={{ fontSize: 19, fontWeight: "700", letterSpacing: -0.4, color: Colors.text }}>프로필 수정</Text>
+            </View>
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 32 }} keyboardShouldPersistTaps="handled">
                 <Text
                   style={{
                     fontSize: 12,
@@ -1111,9 +1094,8 @@ export default function TrainerMoreScreen() {
                   </TouchableOpacity>
                 </View>
               </ScrollView>
-            </View>
-            </GestureDetector>
           </KeyboardAvoidingView>
+          </Animated.View>
         </Modal>
 
         {/* 무료체험 구독 안내 팝업 */}

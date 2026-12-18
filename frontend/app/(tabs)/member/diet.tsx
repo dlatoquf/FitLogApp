@@ -22,6 +22,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { Colors } from "../../../constants/Colors";
+import { useFromNotification } from "../../../hooks/useFromNotification";
 import {
   API_URL,
   CLOUDINARY_UPLOAD_PRESET,
@@ -66,7 +67,15 @@ const getWeekDates = (offset: number): Date[] => {
 export default function MemberDietScreen() {
   const insets = useSafeAreaInsets();
   const { date: dateParam, from: fromParam } = useLocalSearchParams<{ date?: string; from?: string }>();
-  const fromNotifications = fromParam === "notifications";
+  const { fromNotif: fromNotifications, freshDate, wantsEnd } = useFromNotification();
+  useEffect(() => {
+    if (!fromNotifications || !wantsEnd.current) return;
+    wantsEnd.current = false;
+    const go = () => scrollRef.current?.scrollToEnd?.(true);
+    const t = setTimeout(go, 350);
+    const t2 = setTimeout(go, 800);
+    return () => { clearTimeout(t); clearTimeout(t2); };
+  }, [fromNotifications]);
   const scrollRef = useRef<any>(null);
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [weekOffset, setWeekOffset] = useState(0);
@@ -107,6 +116,9 @@ export default function MemberDietScreen() {
   const [pickedImageUris, setPickedImageUris] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [weekDietDates, setWeekDietDates] = useState<Set<string>>(new Set());
+  const [calExpanded, setCalExpanded] = useState(false);
+  const [calMonthOffset, setCalMonthOffset] = useState(0);
+  const [monthDietDates, setMonthDietDates] = useState<Set<string>>(new Set());
 
   const dateKey = toDateKey(selectedDate);
   const todayKey = toDateKey(new Date());
@@ -146,9 +158,26 @@ export default function MemberDietScreen() {
     [dateKey],
   );
 
+
   useFocusEffect(
     useCallback(() => {
-      setSelectedDate(new Date());
+      const dp = freshDate.current;
+      const pd = dp && /^\d{4}-\d{2}-\d{2}$/.test(dp) ? new Date(dp) : null;
+      if (pd && !isNaN(pd.getTime())) {
+        const getMonday = (date: Date) => {
+          const m = new Date(date);
+          m.setHours(0, 0, 0, 0);
+          m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+          return m;
+        };
+        setSelectedDate(pd);
+        setWeekOffset(
+          Math.round((getMonday(pd).getTime() - getMonday(new Date()).getTime()) / (7 * 24 * 60 * 60 * 1000)),
+        );
+      } else {
+        setSelectedDate(new Date());
+        setWeekOffset(0);
+      }
       scrollRef.current?.scrollToPosition(0, 0, false);
       fetchData();
       // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -184,6 +213,32 @@ export default function MemberDietScreen() {
     fetchWeekDiet();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [weekOffset]);
+
+  useEffect(() => {
+    if (!calExpanded) return;
+    const base = new Date();
+    const y = new Date(base.getFullYear(), base.getMonth() + calMonthOffset, 1);
+    const days = new Date(y.getFullYear(), y.getMonth() + 1, 0).getDate();
+    (async () => {
+      try {
+        const jwt = await AsyncStorage.getItem("jwt");
+        const results = await Promise.all(
+          Array.from({ length: days }, (_, i) => new Date(y.getFullYear(), y.getMonth(), i + 1))
+            .filter((d) => toDateKey(d) <= toDateKey(new Date()))
+            .map(async (d) => {
+              const key = toDateKey(d);
+              const res = await fetch(`${API_URL}/api/diet/photos?date=${key}`, {
+                headers: { Authorization: `Bearer ${jwt}` },
+              });
+              if (!res.ok) return null;
+              const data = await res.json();
+              return (data.photos ?? []).length > 0 ? key : null;
+            }),
+        );
+        setMonthDietDates(new Set(results.filter(Boolean) as string[]));
+      } catch {}
+    })();
+  }, [calExpanded, calMonthOffset]);
 
   // ── 사진 비율 자동 계산 ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -321,7 +376,7 @@ export default function MemberDietScreen() {
         ref={scrollRef}
         contentContainerStyle={{
           padding: 20,
-          paddingTop: 56,
+          paddingTop: 68,
           paddingBottom: 32,
         }}
         refreshControl={
@@ -333,160 +388,204 @@ export default function MemberDietScreen() {
         }
       >
         {/* 헤더 */}
-        {fromNotifications && (
-          <TouchableOpacity
-            onPress={() => router.push("/(tabs)/member/notifications" as any)}
-            style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 4 }}
-          >
-            <Text style={{ fontSize: 18, color: Colors.green, fontWeight: "700" }}>‹</Text>
-            <Text style={{ fontSize: 15, color: Colors.green, fontWeight: "600" }}>알림</Text>
-          </TouchableOpacity>
-        )}
-        <Text
-          style={{
-            fontSize: 24,
-            fontWeight: "800",
-            color: Colors.text,
-            marginBottom: 4,
-          }}
-        >
-          식단로그
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", minHeight: 44, marginBottom: 2 }}>
+          {fromNotifications && (
+            <TouchableOpacity
+              onPress={() => router.push("/(tabs)/member/notifications" as any)}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              style={{ marginRight: 6, marginLeft: -4 }}
+            >
+              <Text style={{ fontSize: 30, color: Colors.green, lineHeight: 34 }}>‹</Text>
+            </TouchableOpacity>
+          )}
+          <Text style={{ fontSize: 22, fontWeight: "800", color: Colors.text }}>
+            식단 로그
+          </Text>
+        </View>
         <Text
           style={{ fontSize: 12, color: Colors.textMuted, marginBottom: 14 }}
         >
           트레이너가 피드백을 남겨드려요
         </Text>
 
-        {/* ── 주간 캘린더 ──────────────────────────────────────────────────── */}
-        <View
-          style={{
-            backgroundColor: Colors.bgSub,
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: Colors.border,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            marginBottom: 14,
-          }}
-        >
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 6,
-            }}
-          >
+        {/* ── 캘린더 (주간 ↔ 월간, 트레이너 화면과 동일) ─────────────────────── */}
+        {(() => {
+          const f = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
+          const dayColor = (i: number) => (i === 5 ? "#2F6FE0" : i === 6 ? "#D14343" : "#6B7280");
+          const getMonday = (date: Date) => {
+            const m = new Date(date);
+            m.setHours(0, 0, 0, 0);
+            m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+            return m;
+          };
+          const Dot = ({ k, sel }: { k: string; sel: boolean }) =>
+            weekDietDates.has(k) || monthDietDates.has(k) ? (
+              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: sel ? "#FFFFFF" : "#E8920C" }} />
+            ) : (
+              <View style={{ height: 5 }} />
+            );
+          const legend = (
+            <View style={{ flexDirection: "row", paddingTop: 2, marginTop: 0, justifyContent: "flex-end" }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#E8920C" }} />
+                <Text style={{ fontSize: 12, color: "#4B5563" }}>식단</Text>
+              </View>
+            </View>
+          );
+          const weekdayHeader = (
+            <View style={{ flexDirection: "row", paddingVertical: 2 }}>
+              {WEEK_DAYS.map((d, i) => (
+                <View key={d} style={{ flex: 1, alignItems: "center" }}>
+                  <Text style={{ fontSize: 12, color: dayColor(i) }}>{d}</Text>
+                </View>
+              ))}
+            </View>
+          );
+          const arrowBtn = (label: string, onPress: () => void, disabled = false) => (
             <TouchableOpacity
-              onPress={() => setWeekOffset((w) => w - 1)}
-              style={{ padding: 6 }}
+              onPress={onPress}
+              disabled={disabled}
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.3 : 1 }}
             >
-              <Text style={{ fontSize: 18, color: Colors.textSub }}>‹</Text>
+              <Text style={{ fontSize: 22, color: Colors.green, lineHeight: 28 }}>{label}</Text>
             </TouchableOpacity>
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: "600",
-                color: Colors.textMuted,
-              }}
-            >
-              {weekDates[0].getMonth() + 1}/{weekDates[0].getDate()} –{" "}
-              {weekDates[6].getMonth() + 1}/{weekDates[6].getDate()}
-            </Text>
-            <TouchableOpacity
-              onPress={() => setWeekOffset((w) => w + 1)}
-              disabled={weekOffset >= 0}
-              style={{ padding: 6, opacity: weekOffset >= 0 ? 0.3 : 1 }}
-            >
-              <Text style={{ fontSize: 18, color: Colors.textSub }}>›</Text>
-            </TouchableOpacity>
-          </View>
-          <View
-            style={{ flexDirection: "row", justifyContent: "space-between" }}
-          >
-            {weekDates.map((d, i) => {
-              const key = toDateKey(d);
-              const isSelected = key === dateKey;
-              const isToday = key === todayKey;
-              const isFuture = key > todayKey;
-              const hasDiet = weekDietDates.has(key);
-              return (
+          );
+
+          if (!calExpanded) {
+            return (
+              <View style={{ backgroundColor: "#F4F6FA", borderRadius: 18, padding: 10, marginBottom: 16 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  {arrowBtn("‹", () => setWeekOffset((w) => w - 1))}
+                  <TouchableOpacity
+                    onPress={() => {
+                      const t = new Date(weekDates[0].getFullYear(), weekDates[0].getMonth(), 1);
+                      const n = new Date();
+                      setCalMonthOffset((t.getFullYear() - n.getFullYear()) * 12 + (t.getMonth() - n.getMonth()));
+                      setCalExpanded(true);
+                    }}
+                    style={{ height: 36, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 4 }}
+                  >
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: "#374151" }}>
+                      {(weekOffset === 0 ? "이번 주 " : "") + `${f(weekDates[0])} ~ ${f(weekDates[6])}`}
+                    </Text>
+                    <Text style={{ fontSize: 20, color: "#4B5563" }}>▾</Text>
+                  </TouchableOpacity>
+                  {arrowBtn("›", () => setWeekOffset((w) => w + 1), weekOffset >= 0)}
+                </View>
+                {weekdayHeader}
+                <View style={{ flexDirection: "row", gap: 2 }}>
+                  {weekDates.map((d) => {
+                    const key = toDateKey(d);
+                    const isSel = key === dateKey;
+                    const isTodayD = key === todayKey;
+                    const isFuture = key > todayKey;
+                    return (
+                      <TouchableOpacity
+                        key={key}
+                        onPress={() => {
+                          if (!isFuture) setSelectedDate(d);
+                        }}
+                        disabled={isFuture}
+                        style={{
+                          flex: 1,
+                          height: 54,
+                          borderRadius: 12,
+                          backgroundColor: isSel ? "#2E8B57" : "transparent",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: 4,
+                          opacity: isFuture ? 0.3 : 1,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 15,
+                            fontWeight: isSel || isTodayD ? "700" : "500",
+                            color: isSel ? "#FFFFFF" : isTodayD ? "#2E8B57" : "#1C1F23",
+                          }}
+                        >
+                          {d.getDate()}
+                        </Text>
+                        <Dot k={key} sel={isSel} />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                {legend}
+              </View>
+            );
+          }
+
+          const nowD = new Date();
+          const first = new Date(nowD.getFullYear(), nowD.getMonth() + calMonthOffset, 1);
+          const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+          const cells: (Date | null)[] = Array.from({ length: (first.getDay() + 6) % 7 }, () => null);
+          for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(first.getFullYear(), first.getMonth(), d));
+          while (cells.length % 7 !== 0) cells.push(null);
+          return (
+            <View style={{ backgroundColor: "#F4F6FA", borderRadius: 18, padding: 10, marginBottom: 16 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                {arrowBtn("‹", () => setCalMonthOffset((o) => o - 1))}
                 <TouchableOpacity
-                  key={key}
-                  onPress={() => {
-                    if (!isFuture) setSelectedDate(d);
-                  }}
-                  disabled={isFuture}
-                  style={{
-                    alignItems: "center",
-                    gap: 4,
-                    flex: 1,
-                    opacity: isFuture ? 0.3 : 1,
-                  }}
+                  onPress={() => setCalExpanded(false)}
+                  style={{ height: 36, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 4 }}
                 >
-                  <Text
-                    style={{
-                      fontSize: 10,
-                      color: Colors.textMuted,
-                      fontWeight: "600",
-                    }}
-                  >
-                    {WEEK_DAYS[i]}
+                  <Text style={{ fontSize: 14, fontWeight: "600", color: "#374151" }}>
+                    {first.getFullYear()}년 {first.getMonth() + 1}월
                   </Text>
-                  <View
-                    style={{
-                      width: 26,
-                      height: 26,
-                      borderRadius: 7,
-                      backgroundColor: isSelected
-                        ? Colors.green
-                        : isToday
-                          ? Colors.greenLight
-                          : "transparent",
-                      justifyContent: "center",
-                      alignItems: "center",
-                      borderWidth: isToday && !isSelected ? 1 : 0,
-                      borderColor: Colors.green,
-                    }}
-                  >
-                    <Text
+                  <Text style={{ fontSize: 20, color: "#4B5563" }}>▴</Text>
+                </TouchableOpacity>
+                {arrowBtn("›", () => setCalMonthOffset((o) => Math.min(o + 1, 0)), calMonthOffset >= 0)}
+              </View>
+              {weekdayHeader}
+              <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                {cells.map((d, i) => {
+                  if (!d) return <View key={i} style={{ width: `${100 / 7}%` as any, height: 42 }} />;
+                  const key = toDateKey(d);
+                  const isSel = key === dateKey;
+                  const isTodayD = key === todayKey;
+                  const isFuture = key > todayKey;
+                  return (
+                    <TouchableOpacity
+                      key={i}
+                      disabled={isFuture}
+                      onPress={() => {
+                        setSelectedDate(d);
+                        const diff = Math.round(
+                          (getMonday(d).getTime() - getMonday(new Date()).getTime()) / (7 * 24 * 60 * 60 * 1000),
+                        );
+                        setWeekOffset(Math.min(diff, 0));
+                        setCalExpanded(false);
+                      }}
                       style={{
-                        fontSize: 13,
-                        fontWeight: "700",
-                        color: isSelected
-                          ? "#fff"
-                          : isToday
-                            ? Colors.green
-                            : Colors.text,
+                        width: `${100 / 7}%` as any,
+                        height: 42,
+                        borderRadius: 12,
+                        backgroundColor: isSel ? "#2E8B57" : "transparent",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 4,
+                        opacity: isFuture ? 0.3 : 1,
                       }}
                     >
-                      {d.getDate()}
-                    </Text>
-                  </View>
-                  <View
-                    style={{
-                      height: 6,
-                      justifyContent: "center",
-                      alignItems: "center",
-                    }}
-                  >
-                    {hasDiet && (
-                      <View
+                      <Text
                         style={{
-                          width: 5,
-                          height: 5,
-                          borderRadius: 3,
-                          backgroundColor: "#F59E0B",
+                          fontSize: 14,
+                          fontWeight: isSel || isTodayD ? "700" : "500",
+                          color: isSel ? "#FFFFFF" : isTodayD ? "#2E8B57" : "#1C1F23",
                         }}
-                      />
-                    )}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
+                      >
+                        {d.getDate()}
+                      </Text>
+                      <Dot k={key} sel={isSel} />
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              {legend}
+            </View>
+          );
+        })()}
 
         {/* ── 식단 추가 버튼 ───────────────────────────────────────────────── */}
         <TouchableOpacity

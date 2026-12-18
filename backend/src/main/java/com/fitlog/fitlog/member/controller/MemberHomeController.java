@@ -209,11 +209,12 @@ public class MemberHomeController {
         if (trainer == null)
             return ResponseEntity.badRequest().body(Map.of("message", "유효하지 않은 트레이너 코드예요."));
 
-        // 무료 플랜 5명 제한 (연동 + 수동 PT, OT 제외)
+        // 무료 플랜 5명 제한 (연동 + 수동 PT + OT 포함)
         if (!trainer.isProEffective()) {
             java.time.LocalDate cutoff2 = java.time.LocalDate.now().minusDays(7);
             long totalCount2 = memberRepository.countByTrainer(trainer, cutoff2)
-                    + manualMemberRepository.countNonOtByTrainer(trainer, cutoff2);
+                    + manualMemberRepository.countNonOtByTrainer(trainer, cutoff2)
+                    + manualMemberRepository.countOtByTrainer(trainer);
             if (totalCount2 >= 5) {
                 return ResponseEntity.badRequest().body(
                         Map.of("message", "해당 트레이너는 무료 플랜으로 최대 5명까지 연결 가능합니다.")

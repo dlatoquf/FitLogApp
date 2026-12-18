@@ -72,4 +72,8 @@ public interface MissionRepository extends JpaRepository<Mission, Long> {
     @org.springframework.data.jpa.repository.Modifying
     @Query("DELETE FROM Mission m WHERE m.member.id = :memberId")
     void deleteByMemberId(@Param("memberId") Long memberId);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("DELETE FROM Mission m WHERE m.trainer.id = :trainerId")
+    void deleteByTrainerId(@Param("trainerId") Long trainerId);
 }

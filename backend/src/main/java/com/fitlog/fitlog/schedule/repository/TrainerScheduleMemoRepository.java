@@ -8,4 +8,5 @@ import java.util.Optional;
 
 public interface TrainerScheduleMemoRepository extends JpaRepository<TrainerScheduleMemo, Long> {
     Optional<TrainerScheduleMemo> findByTrainerAndYearMonth(Trainer trainer, String yearMonth);
+    void deleteByTrainer(Trainer trainer);
 }

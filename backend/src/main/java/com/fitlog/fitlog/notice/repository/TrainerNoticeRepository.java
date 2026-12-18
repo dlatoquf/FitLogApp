@@ -33,4 +33,8 @@ public interface TrainerNoticeRepository extends JpaRepository<TrainerNotice, Lo
 
     // broadcastGroupId의 대표 1건 조회
     List<TrainerNotice> findByBroadcastGroupIdOrderByCreatedAtDesc(Long broadcastGroupId);
+
+    @Modifying
+    @Query("DELETE FROM TrainerNotice n WHERE n.trainer.id = :trainerId")
+    void deleteByTrainerId(@Param("trainerId") Long trainerId);
 }

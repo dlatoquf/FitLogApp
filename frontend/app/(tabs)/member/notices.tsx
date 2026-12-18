@@ -60,7 +60,7 @@ export default function MemberNoticesScreen() {
           style={{ marginRight: 12, padding: 8, marginLeft: -8 }}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
         >
-          <Text style={{ fontSize: 26, color: Colors.textMuted }}>‹</Text>
+          <Text style={{ fontSize: 26, color: Colors.green }}>‹</Text>
         </TouchableOpacity>
         <Text style={{ fontSize: 17, fontWeight: "800", color: Colors.text }}>
           공지사항

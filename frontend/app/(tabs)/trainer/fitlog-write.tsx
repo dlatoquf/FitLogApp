@@ -202,7 +202,7 @@ export default function FitLogWriteScreen() {
         {/* 헤더 */}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 20 }}>
           <TouchableOpacity onPress={() => router.back()}>
-            <Text style={{ fontSize: 22, color: Colors.textMuted }}>←</Text>
+            <Text style={{ fontSize: 26, color: Colors.green }}>‹</Text>
           </TouchableOpacity>
           <Text style={{ fontSize: 22, fontWeight: "800", color: Colors.text }}>FitLog 작성</Text>
         </View>

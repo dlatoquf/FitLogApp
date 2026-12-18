@@ -117,9 +117,10 @@ public class ManualMemberController {
 
         boolean isOtNew = "OT".equals(body.get("memo"));
 
-        // 무료 플랜 5명 제한 (연동 + 수동 PT, OT 제외)
-        if (!isOtNew && !trainer.isProEffective()) {
+        // 무료 플랜 5명 제한 (연동 + 수동 PT + OT 포함)
+        if (!trainer.isProEffective()) {
             long totalCount = manualMemberRepository.countNonOtByTrainer(trainer, java.time.LocalDate.now().minusDays(7))
+                    + manualMemberRepository.countOtByTrainer(trainer)
                     + memberRepository.countByTrainer(trainer, java.time.LocalDate.now().minusDays(7));
             if (totalCount >= 5) {
                 return ResponseEntity.status(403).body(null);

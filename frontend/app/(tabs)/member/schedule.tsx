@@ -81,7 +81,7 @@ export default function MemberScheduleScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: "#fff" }}>
       <ScrollView
-        contentContainerStyle={{ padding: 20, paddingTop: 56, paddingBottom: 32 }}
+        contentContainerStyle={{ padding: 20, paddingTop: 68, paddingBottom: 32 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -90,7 +90,7 @@ export default function MemberScheduleScreen() {
           />
         }
       >
-        <Text style={{ fontSize: 24, fontWeight: "800", color: Colors.text, marginBottom: 4 }}>내 수업</Text>
+        <Text style={{ fontSize: 22, fontWeight: "800", color: Colors.text, marginBottom: 4 }}>내 수업</Text>
         <Text style={{ fontSize: 13, color: Colors.textMuted, marginBottom: 24 }}>확정된 수업 일정이에요</Text>
 
         {loading ? (

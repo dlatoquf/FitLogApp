@@ -25,6 +25,7 @@ const AnimatedImage = createAnimatedComponent(Image);
 import { captureRef } from "react-native-view-shot";
 import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Colors } from "../constants/Colors";
 
 export interface OuwanCardProps {
@@ -113,6 +114,7 @@ function CardView({
 }
 
 export default function OuwanCard({ visible, onClose, date, exercises, sessionType }: OuwanCardProps) {
+  const insets = useSafeAreaInsets();
   const [photo, setPhoto] = useState<string | null>(null);
   const [ratio, setRatio] = useState<Ratio>("3:4");
   const [textColor, setTextColor] = useState<"white" | "black">("black");
@@ -276,13 +278,27 @@ export default function OuwanCard({ visible, onClose, date, exercises, sessionTy
   return (
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={reset}>
       <GestureHandlerRootView style={{ flex: 1 }}>
-        <View style={{ flex: 1, backgroundColor: "#fff", paddingTop: 52 }}>
+        <View style={{ flex: 1, backgroundColor: "#fff", paddingTop: insets.top }}>
           {/* 헤더 */}
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 24, marginBottom: 16 }}>
-            <Text style={{ fontSize: 18, fontWeight: "800", color: "#111" }}>오운완 인증샷</Text>
-            <TouchableOpacity onPress={reset}>
-              <Text style={{ fontSize: 18, color: "#999" }}>✕</Text>
+          <View
+            style={{
+              height: 52,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              paddingHorizontal: 4,
+              marginBottom: 16,
+              borderBottomWidth: 1,
+              borderBottomColor: "#E8EBF0",
+            }}
+          >
+            <TouchableOpacity
+              onPress={reset}
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
             </TouchableOpacity>
+            <Text style={{ fontSize: 19, fontWeight: "700", letterSpacing: -0.4, color: "#111" }}>오운완 인증샷</Text>
           </View>
 
           {/* 비율 + 글자색 */}

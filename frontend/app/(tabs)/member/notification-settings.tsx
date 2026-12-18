@@ -115,8 +115,8 @@ export default function MemberNotificationSettingsScreen() {
                 paddingHorizontal: 20, paddingTop: 56, paddingBottom: 16,
                 borderBottomWidth: 1, borderBottomColor: Colors.border,
             }}>
-                <TouchableOpacity onPress={() => router.back()} style={{ position: "absolute", left: 20, top: 56, paddingBottom: 16 }}>
-                    <Text style={{ fontSize: 20, color: Colors.text }}>←</Text>
+                <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} style={{ position: "absolute", left: 20, top: 56, paddingBottom: 16 }}>
+                    <Text style={{ fontSize: 26, color: Colors.green }}>‹</Text>
                 </TouchableOpacity>
                 <Text style={{ flex: 1, textAlign: "center", fontSize: 18, fontWeight: "700", color: Colors.text }}>
                     알림 설정

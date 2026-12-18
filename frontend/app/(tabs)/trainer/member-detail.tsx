@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import KakaoShare from "@react-native-kakao/share";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { ResizeMode, Video } from "expo-av";
+import * as VideoThumbnails from "expo-video-thumbnails";
 import * as Clipboard from "expo-clipboard";
 import * as FileSystem from "expo-file-system/legacy";
 import { Image as ExpoImage } from "expo-image";
@@ -1267,6 +1268,31 @@ function HistoryTable({
   );
 }
 
+function VideoThumb({ url, size }: { url: string; size: number }) {
+  const [thumb, setThumb] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    VideoThumbnails.getThumbnailAsync(url, { time: 0 })
+      .then((r) => { if (!cancelled) setThumb(r.uri); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [url]);
+  return (
+    <View style={{ width: size, height: size, backgroundColor: "#E5E7EB", alignItems: "center", justifyContent: "center" }}>
+      {thumb ? (
+        <Image source={{ uri: thumb }} style={{ width: size, height: size }} resizeMode="cover" />
+      ) : (
+        <ActivityIndicator size="small" color="#9CA3AF" />
+      )}
+      <View style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "rgba(0,0,0,0.4)", alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ fontSize: 12, color: "#fff" }}>▶</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 export default function MemberDetailScreen() {
   const insets = useSafeAreaInsets();
   const {
@@ -1277,6 +1303,7 @@ export default function MemberDetailScreen() {
     readOnlyUntil,
     date: notifDate,
     from,
+    end: endParam,
   } = useLocalSearchParams<{
     id: string;
     initialTab?: string;
@@ -1285,7 +1312,19 @@ export default function MemberDetailScreen() {
     readOnlyUntil?: string; // 이동된 회원: 해제일까지만 기록 열람
     date?: string; // 알림에서 진입 시 특정 날짜로 이동 (YYYY-MM-DD)
     from?: string;
+    end?: string;
   }>();
+  const detailScrollRef = useRef<any>(null);
+  const pendingEndRef = useRef(false);
+  useEffect(() => {
+    if (endParam !== "1") return;
+    pendingEndRef.current = true;
+    const tp = setTimeout(() => { pendingEndRef.current = false; }, 6000);
+    const go = () => detailScrollRef.current?.scrollToEnd?.(true);
+    const t = setTimeout(go, 350);
+    const t2 = setTimeout(go, 800);
+    return () => { clearTimeout(t); clearTimeout(t2); clearTimeout(tp); };
+  }, [endParam, notifDate, id]);
   const fromNotifications = from === "notifications";
   const memberId = Number(id);
   const isManual = type === "manual"; // 미연동 회원 여부
@@ -1349,6 +1388,8 @@ export default function MemberDetailScreen() {
     createdAt: string;
   } | null>(null);
   const [dayFeedbackInput, setDayFeedbackInput] = useState("");
+  const [editingDietFb, setEditingDietFb] = useState(false);
+  const [editingWorkoutFb, setEditingWorkoutFb] = useState<Record<string, boolean>>({});
   const [sendingDayFeedback, setSendingDayFeedback] = useState(false);
 
   const [weekDietDates, setWeekDietDates] = useState<Set<string>>(new Set());
@@ -1385,6 +1426,11 @@ export default function MemberDetailScreen() {
     [weekKey: string]: FitLog[];
   }>({});
   const [fitLogsLoading, setFitLogsLoading] = useState(false);
+  useEffect(() => {
+    if (!pendingEndRef.current) return;
+    const t = setTimeout(() => detailScrollRef.current?.scrollToEnd?.(true), 200);
+    return () => clearTimeout(t);
+  }, [dietPhotos.length, fitLogs.length, fitLogsLoading]);
   const didLoadWorkoutRef = useRef(false);
   const fetchingFitLogKeyRef = useRef<string | null>(null);
   const fetchingFitLogHistoryRef = useRef(false);
@@ -1451,6 +1497,26 @@ export default function MemberDetailScreen() {
     }[]
   >([]);
   const [showFitLogForm, setShowFitLogForm] = useState(false);
+  const fitLogSlideAnim = useRef(new Animated.Value(FULL_W)).current;
+  const mediaSlideAnim = useRef(new Animated.Value(FULL_W)).current;
+
+  const openMediaGallery = () => {
+    mediaSlideAnim.setValue(FULL_W);
+    setShowMediaGallery(true);
+    Animated.timing(mediaSlideAnim, { toValue: 0, duration: 280, useNativeDriver: true }).start();
+    fetchFitLogHistory(true);
+  };
+  const closeMediaGallery = () => {
+    Animated.timing(mediaSlideAnim, { toValue: FULL_W, duration: 240, useNativeDriver: true }).start(() => setShowMediaGallery(false));
+  };
+
+  const openFitLogForm = () => {
+    setShowFitLogForm(true);
+    Animated.timing(fitLogSlideAnim, { toValue: 0, duration: 280, useNativeDriver: true }).start();
+  };
+  const closeFitLogForm = () => {
+    Animated.timing(fitLogSlideAnim, { toValue: FULL_W, duration: 240, useNativeDriver: true }).start(() => resetFitLogForm());
+  };
   const [editingFitLogId, setEditingFitLogId] = useState<number | null>(null);
   const [savingFitLog, setSavingFitLog] = useState(false);
   const [trainerPlan, setTrainerPlan] = useState<"FREE" | "PRO">("FREE");
@@ -1459,6 +1525,15 @@ export default function MemberDetailScreen() {
   const [inviteModalVisible, setInviteModalVisible] = useState(false);
   const [paymentVisible, setPaymentVisible] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const historySlideAnim = useRef(new Animated.Value(FULL_W)).current;
+  const openHistoryPanel = () => {
+    historySlideAnim.setValue(FULL_W);
+    setShowHistoryModal(true);
+    Animated.timing(historySlideAnim, { toValue: 0, duration: 280, useNativeDriver: true }).start();
+  };
+  const closeHistoryPanel = () => {
+    Animated.timing(historySlideAnim, { toValue: FULL_W, duration: 240, useNativeDriver: true }).start(() => setShowHistoryModal(false));
+  };
   const [smsPromptData, setSmsPromptData] = useState<{
     visible: boolean;
     exercises: {
@@ -1535,6 +1610,19 @@ export default function MemberDetailScreen() {
   const [editNameLoading, setEditNameLoading] = useState(false);
   const [editPhoneInput, setEditPhoneInput] = useState("");
   const [menuVisible, setMenuVisible] = useState(false);
+  const [moreDropdownVisible, setMoreDropdownVisible] = useState(false);
+  const moreSlideAnim = useRef(new Animated.Value(FULL_W)).current;
+
+  const openMorePanel = () => {
+    setMoreDropdownVisible(true);
+    Animated.timing(moreSlideAnim, { toValue: 0, duration: 280, useNativeDriver: true }).start();
+  };
+  const closeMorePanel = () => {
+    Animated.timing(moreSlideAnim, { toValue: FULL_W, duration: 240, useNativeDriver: true }).start(() => setMoreDropdownVisible(false));
+  };
+  const [calMonthView, setCalMonthView] = useState(false);
+  const [calMonthOffset, setCalMonthOffset] = useState(0);
+  const [showMediaGallery, setShowMediaGallery] = useState(false);
   const menuModalY = useRef(new Animated.Value(0)).current;
   const menuPanResponder = useRef(
     PanResponder.create({
@@ -2652,7 +2740,7 @@ export default function MemberDetailScreen() {
     setPtCondition(log.conditionScore ?? null);
     setPtLogMemo(log.memo ?? "");
     setPtWorkoutFeedback(log.feedback ?? "");
-    setShowFitLogForm(true);
+    openFitLogForm();
   };
 
   const uploadToCloudinary = async (
@@ -2674,7 +2762,17 @@ export default function MemberDetailScreen() {
         // 압축 실패 시 원본 사용
       }
     } else {
-      const ext = uri.split(".").pop()?.toLowerCase();
+      try {
+        const { Video: CompressorVideo } = await import("react-native-compressor");
+        const compressed = await CompressorVideo.compress(uri, {
+          compressionMethod: "auto",
+          maxSize: 1280,
+        });
+        uploadUri = compressed;
+      } catch {
+        // 압축 실패 시 원본 사용
+      }
+      const ext = uploadUri.split(".").pop()?.toLowerCase();
       contentType = ext === "mov" ? "video/quicktime" : "video/mp4";
     }
 
@@ -3495,243 +3593,339 @@ export default function MemberDetailScreen() {
 
   const ptPct =
     member.ptTotal > 0 ? ((member.ptRemaining || 0) / member.ptTotal) * 100 : 0;
-  const WeekCalendar = () => (
-    <View
-      style={{
-        backgroundColor: Colors.bgSub,
-        borderRadius: 14,
-        paddingHorizontal: 14,
-        paddingVertical: 8,
-        marginBottom: 16,
-        borderWidth: 1,
-        borderColor: Colors.border,
-      }}
-    >
+  const CalendarCard = () => {
+    const today = new Date();
+    const todayKey = toDateKey(today);
+
+    // 월간 모드: calMonthOffset 기준의 연/월
+    const monthBase = new Date(today.getFullYear(), today.getMonth() + calMonthOffset, 1);
+    const mYear = monthBase.getFullYear();
+    const mMonth = monthBase.getMonth(); // 0-indexed
+
+    // 날짜별 점 계산 (주간: fitLogs, 월간: allFitLogs)
+    const getDotsForKey = (key: string) => {
+      const src = calMonthView ? allFitLogs : fitLogs;
+      const dayLogs = src.filter(
+        (l: any) => String(l.date ?? l.logDate ?? "").slice(0, 10) === key,
+      );
+      const hasPt = dayLogs.some((l: any) => {
+        const t = String(l.workoutType ?? "").toUpperCase();
+        return t === "PT" || t === "OT";
+      });
+      const hasPersonal =
+        !isManual &&
+        dayLogs.some((l: any) => {
+          const t = String(l.workoutType ?? "").toUpperCase();
+          return t === "PERSONAL" || t === "PERSONAL_WORKOUT";
+        });
+      const hasDiet = !isManual && weekDietDates.has(key);
+      return { hasPt, hasPersonal, hasDiet };
+    };
+
+    const DOT_PT = isOt ? "#F97316" : Colors.green;
+    const DOT_SELF = "#3B7BEA";
+    const DOT_DIET = "#E8920C";
+
+    const DotRow = ({ dateKey, isSel }: { dateKey: string; isSel: boolean }) => {
+      const { hasPt, hasPersonal, hasDiet } = getDotsForKey(dateKey);
+      const dots = [
+        hasPt && DOT_PT,
+        hasPersonal && DOT_SELF,
+        hasDiet && DOT_DIET,
+      ].filter(Boolean) as string[];
+      if (!dots.length) return <View style={{ height: 5 }} />;
+      return (
+        <View style={{ flexDirection: "row", gap: 3, height: 5, alignItems: "center" }}>
+          {dots.slice(0, 3).map((bg, i) => (
+            <View
+              key={i}
+              style={{
+                width: 5,
+                height: 5,
+                borderRadius: 3,
+                backgroundColor: isSel ? "#FFFFFF" : bg,
+              }}
+            />
+          ))}
+        </View>
+      );
+    };
+
+    // 범례
+    const Legend = () => (
       <View
         style={{
           flexDirection: "row",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 6,
+          gap: 10,
+          paddingTop: 8,
+          marginTop: 4,
+          justifyContent: "flex-end",
         }}
       >
-        <TouchableOpacity
-          onPress={() => setWeekOffset((w) => w - 1)}
-          style={{ padding: 6 }}
-        >
-          <Text style={{ fontSize: 20, color: Colors.green }}>‹</Text>
-        </TouchableOpacity>
-        <Text
-          style={{ fontSize: 13, fontWeight: "700", color: Colors.textSub }}
-        >
-          {weekOffset === 0
-            ? "이번 주"
-            : weekOffset < 0
-              ? `${Math.abs(weekOffset)}주 전`
-              : `+${weekOffset}주`}
-          {"  "}
-          {weekDates[0].getMonth() + 1}/{weekDates[0].getDate()} ~{" "}
-          {weekDates[6].getMonth() + 1}/{weekDates[6].getDate()}
-        </Text>
-        <TouchableOpacity
-          onPress={() => setWeekOffset((w) => Math.min(w + 1, 0))}
-          style={{ padding: 6, opacity: weekOffset === 0 ? 0.3 : 1 }}
-        >
-          <Text style={{ fontSize: 20, color: Colors.green }}>›</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: DOT_PT }} />
+          <Text style={{ fontSize: 12, color: "#4B5563" }}>{isOt ? "OT" : "PT"}</Text>
+        </View>
+        {!isManual && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: DOT_SELF }} />
+            <Text style={{ fontSize: 12, color: "#4B5563" }}>개인운동</Text>
+          </View>
+        )}
+        {!isManual && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: DOT_DIET }} />
+            <Text style={{ fontSize: 12, color: "#4B5563" }}>식단</Text>
+          </View>
+        )}
       </View>
+    );
 
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        {weekDates.map((date, i) => {
-          const key = toDateKey(date);
-          const isSelected = toDateKey(selectedDate) === key;
-          const isToday = toDateKey(new Date()) === key;
-          const workoutLogsForDate = fitLogs.filter((log: any) => {
-            const logDate = String(
-              log.date ?? log.logDate ?? log.log_date ?? "",
-            ).slice(0, 10);
-            return logDate === key;
-          });
+    if (!calMonthView) {
+      // ── 주간 뷰 ──
+      const f = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
+      const isThisWeek = weekOffset === 0;
+      const rangeLabel = (isThisWeek ? "이번 주 " : "") + `${f(weekDates[0])} ~ ${f(weekDates[6])}`;
 
-          const dayHasPt = workoutLogsForDate.some((log: any) => {
-            const type = String(
-              log.workoutType ?? log.workout_type ?? log.type ?? "",
-            ).toUpperCase();
-            return type === "PT";
-          });
-
-          const dayHasPersonal = workoutLogsForDate.some((log: any) => {
-            const type = String(
-              log.workoutType ?? log.workout_type ?? log.type ?? "",
-            ).toUpperCase();
-            return type === "PERSONAL" || type === "PERSONAL_WORKOUT";
-          });
-
-          const dayHasDiet = weekDietDates.has(key);
-
-          return (
+      return (
+        <View
+          style={{
+            backgroundColor: "#F4F6FA",
+            borderRadius: 18,
+            padding: 10,
+            marginBottom: 16,
+          }}
+        >
+          {/* 헤더 행 */}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
             <TouchableOpacity
-              key={i}
-              onPress={() => setSelectedDate(date)}
-              style={{ alignItems: "center", gap: 4 }}
+              onPress={() => setWeekOffset((w) => w - 1)}
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
             >
+              <Text style={{ fontSize: 22, color: Colors.green, lineHeight: 28 }}>‹</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                const d = new Date(today.getFullYear(), today.getMonth() + weekOffset, today.getDate());
+                // weekOffset 기준 calMonthOffset 계산
+                const targetMonth = new Date(weekDates[0].getFullYear(), weekDates[0].getMonth(), 1);
+                const baseMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+                const diff = (targetMonth.getFullYear() - baseMonth.getFullYear()) * 12 + (targetMonth.getMonth() - baseMonth.getMonth());
+                setCalMonthOffset(diff);
+                setCalMonthView(true);
+              }}
+              style={{
+                height: 36,
+                paddingHorizontal: 12,
+                backgroundColor: "transparent",
+                borderRadius: 8,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 4,
+              }}
+            >
+              <Text style={{ fontSize: 14, fontWeight: "600", color: "#374151" }}>{rangeLabel}</Text>
+              <Text style={{ fontSize: 20, color: "#4B5563" }}>▾</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setWeekOffset((w) => Math.min(w + 1, 0))}
+              style={{
+                width: 44, height: 44,
+                alignItems: "center", justifyContent: "center",
+                opacity: weekOffset === 0 ? 0.3 : 1,
+              }}
+            >
+              <Text style={{ fontSize: 22, color: Colors.green, lineHeight: 28 }}>›</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* 요일 헤더 */}
+          <View style={{ flexDirection: "row", paddingVertical: 2 }}>
+            {WEEK_DAYS.map((d, i) => (
+              <View key={i} style={{ flex: 1, alignItems: "center" }}>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: i === 5 ? "#2F6FE0" : i === 6 ? "#D14343" : "#6B7280",
+                  }}
+                >
+                  {d}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          {/* 날짜 셀 */}
+          <View style={{ flexDirection: "row", gap: 2 }}>
+            {weekDates.map((date, i) => {
+              const key = toDateKey(date);
+              const isSel = toDateKey(selectedDate) === key;
+              const isTodayD = key === todayKey;
+              return (
+                <TouchableOpacity
+                  key={i}
+                  onPress={() => setSelectedDate(date)}
+                  style={{
+                    flex: 1,
+                    height: 54,
+                    borderRadius: 12,
+                    backgroundColor: isSel ? "#2E8B57" : "transparent",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 4,
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 15,
+                      fontWeight: isSel || isTodayD ? "700" : "500",
+                      color: isSel ? "#FFFFFF" : isTodayD ? "#2E8B57" : "#1C1F23",
+                    }}
+                  >
+                    {date.getDate()}
+                  </Text>
+                  <DotRow dateKey={key} isSel={isSel} />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <Legend />
+        </View>
+      );
+    }
+
+    // ── 월간 뷰 ──
+    const firstDayOfMonth = new Date(mYear, mMonth, 1);
+    const startOffset = (firstDayOfMonth.getDay() + 6) % 7; // Mon=0
+    const cells: (Date | null)[] = [];
+    for (let i = 0; i < startOffset; i++) cells.push(null);
+    const daysInMonth = new Date(mYear, mMonth + 1, 0).getDate();
+    for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(mYear, mMonth, d));
+    while (cells.length < 42) cells.push(null);
+
+    return (
+      <View
+        style={{
+          backgroundColor: "#F4F6FA",
+          borderRadius: 18,
+          padding: 10,
+          marginBottom: 16,
+        }}
+      >
+        {/* 헤더 행 */}
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <TouchableOpacity
+            onPress={() => setCalMonthOffset((o) => o - 1)}
+            style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+          >
+            <Text style={{ fontSize: 22, color: Colors.green, lineHeight: 28 }}>‹</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setCalMonthView(false)}
+            style={{
+              height: 36,
+              paddingHorizontal: 12,
+              backgroundColor: "transparent",
+              borderRadius: 8,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+            }}
+          >
+            <Text style={{ fontSize: 14, fontWeight: "600", color: "#374151" }}>
+              {mYear}년 {mMonth + 1}월
+            </Text>
+            <Text style={{ fontSize: 20, color: "#4B5563" }}>▴</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() =>
+              setCalMonthOffset((o) => {
+                const now = new Date();
+                const maxOff = (now.getFullYear() - mYear) * 12 + (now.getMonth() - mMonth);
+                return maxOff <= 0 ? o : o + 1;
+              })
+            }
+            style={{
+              width: 44, height: 44,
+              alignItems: "center", justifyContent: "center",
+              opacity: calMonthOffset >= 0 ? 0.3 : 1,
+            }}
+          >
+            <Text style={{ fontSize: 22, color: Colors.green, lineHeight: 28 }}>›</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* 요일 헤더 */}
+        <View style={{ flexDirection: "row", paddingVertical: 2 }}>
+          {WEEK_DAYS.map((d, i) => (
+            <View key={i} style={{ flex: 1, alignItems: "center" }}>
               <Text
                 style={{
-                  fontSize: 11,
-                  color: Colors.textMuted,
-                  fontWeight: "600",
+                  fontSize: 12,
+                  color: i === 5 ? "#2F6FE0" : i === 6 ? "#D14343" : "#6B7280",
                 }}
               >
-                {WEEK_DAYS[i]}
+                {d}
               </Text>
+            </View>
+          ))}
+        </View>
 
-              <View
+        {/* 6주 그리드 */}
+        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          {cells.map((date, i) => {
+            if (!date) {
+              return <View key={i} style={{ width: `${100 / 7}%` as any, height: 46 }} />;
+            }
+            const key = toDateKey(date);
+            const isSel = toDateKey(selectedDate) === key;
+            const isTodayD = key === todayKey;
+            return (
+              <TouchableOpacity
+                key={i}
+                onPress={() => {
+                  setSelectedDate(date);
+                  // 선택한 날짜로 주간 이동 후 접힘
+                  const tMon = new Date(today);
+                  tMon.setDate(today.getDate() - (today.getDay() === 0 ? 6 : today.getDay() - 1));
+                  tMon.setHours(0, 0, 0, 0);
+                  const dMon = new Date(date);
+                  dMon.setDate(date.getDate() - (date.getDay() === 0 ? 6 : date.getDay() - 1));
+                  dMon.setHours(0, 0, 0, 0);
+                  const diff = Math.round((dMon.getTime() - tMon.getTime()) / (7 * 24 * 60 * 60 * 1000));
+                  setWeekOffset(Math.min(diff, 0));
+                  setCalMonthView(false);
+                }}
                 style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: 8,
-                  backgroundColor: isSelected
-                    ? Colors.green
-                    : isToday
-                      ? Colors.greenLight
-                      : "transparent",
-                  borderWidth: isToday && !isSelected ? 1.5 : 0,
-                  borderColor: Colors.green,
-                  justifyContent: "center",
+                  width: `${100 / 7}%` as any,
+                  height: 46,
+                  borderRadius: 12,
+                  backgroundColor: isSel ? "#2E8B57" : "transparent",
                   alignItems: "center",
+                  justifyContent: "center",
+                  gap: 4,
                 }}
               >
                 <Text
                   style={{
-                    fontSize: 13,
-                    fontWeight: "700",
-                    color: isSelected
-                      ? "#fff"
-                      : isToday
-                        ? Colors.green
-                        : Colors.text,
+                    fontSize: 14,
+                    fontWeight: isSel || isTodayD ? "700" : "500",
+                    color: isSel ? "#FFFFFF" : isTodayD ? "#2E8B57" : "#1C1F23",
                   }}
                 >
                   {date.getDate()}
                 </Text>
-              </View>
-
-              <View
-                style={{
-                  flexDirection: "row",
-                  gap: 3,
-                  height: 6,
-                  alignItems: "center",
-                }}
-              >
-                {dayHasPt ? (
-                  <View
-                    style={{
-                      width: 5,
-                      height: 5,
-                      borderRadius: 3,
-                      backgroundColor: isOt ? "#F97316" : Colors.green,
-                    }}
-                  />
-                ) : null}
-                {!isManual && dayHasPersonal ? (
-                  <View
-                    style={{
-                      width: 5,
-                      height: 5,
-                      borderRadius: 3,
-                      backgroundColor: "#4A90FF",
-                    }}
-                  />
-                ) : null}
-                {!isManual && dayHasDiet ? (
-                  <View
-                    style={{
-                      width: 5,
-                      height: 5,
-                      borderRadius: 3,
-                      backgroundColor: "#F59E0B",
-                    }}
-                  />
-                ) : null}
-              </View>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      <View
-        style={{
-          flexDirection: "row",
-          justifyContent: "flex-start",
-          alignItems: "center",
-          gap: 12,
-          marginTop: 12,
-          paddingTop: 10,
-          borderTopWidth: 1,
-          borderTopColor: Colors.border,
-        }}
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <View
-            style={{
-              width: 6,
-              height: 6,
-              borderRadius: 3,
-              backgroundColor: isOt ? "#F97316" : Colors.green,
-            }}
-          />
-          <Text
-            style={{ fontSize: 11, color: Colors.textMuted, fontWeight: "600" }}
-          >
-            {isOt ? "OT" : "PT"}
-          </Text>
+                <DotRow dateKey={key} isSel={isSel} />
+              </TouchableOpacity>
+            );
+          })}
         </View>
-        {!isManual && (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <View
-              style={{
-                width: 6,
-                height: 6,
-                borderRadius: 3,
-                backgroundColor: "#4A90FF",
-              }}
-            />
-            <Text
-              style={{
-                fontSize: 11,
-                color: Colors.textMuted,
-                fontWeight: "600",
-              }}
-            >
-              개인운동
-            </Text>
-          </View>
-        )}
-        {!isManual && (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <View
-              style={{
-                width: 6,
-                height: 6,
-                borderRadius: 3,
-                backgroundColor: "#F59E0B",
-              }}
-            />
-            <Text
-              style={{
-                fontSize: 11,
-                color: Colors.textMuted,
-                fontWeight: "600",
-              }}
-            >
-              식단
-            </Text>
-          </View>
-        )}
+
+        <Legend />
       </View>
-    </View>
-  );
+    );
+  };
 
   // 체중 그래프 컴포넌트
   const BodyGraph = ({
@@ -4345,6 +4539,7 @@ export default function MemberDetailScreen() {
                             resizeMode={ResizeMode.CONTAIN}
                             useNativeControls
                             shouldPlay={false}
+                            onError={() => {}}
                           />
                         ) : (
                           <Image
@@ -4371,19 +4566,44 @@ export default function MemberDetailScreen() {
               borderTopColor: Colors.border,
             }}
           >
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: "700",
-                color: Colors.textSub,
-                marginBottom: 4,
-              }}
-            >
-              피드백
-            </Text>
-            <Text style={{ fontSize: 13, color: Colors.text, lineHeight: 20 }}>
-              {log.feedback}
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: Colors.textSub }}>피드백</Text>
+              {!["PT", "OT"].includes(String((log as any).workoutType ?? "").toUpperCase()) && (() => {
+                const w = (log as any).workoutId ?? (log as any).id;
+                const editing = !!editingWorkoutFb[w];
+                return (
+                  <TouchableOpacity
+                    disabled={editing && !!sendingPersonalFeedback[w]}
+                    onPress={async () => {
+                      if (!editing) {
+                        setPersonalFeedbackInputs((prev) => ({ ...prev, [w]: (log as any).feedback }));
+                        setEditingWorkoutFb((prev) => ({ ...prev, [w]: true }));
+                      } else {
+                        await sendPersonalFeedback(w);
+                        setEditingWorkoutFb((prev) => ({ ...prev, [w]: false }));
+                      }
+                    }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, backgroundColor: editing ? Colors.green : Colors.greenLight, borderWidth: 1, borderColor: Colors.green + "55" }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "800", color: editing ? "#fff" : Colors.green }}>{editing ? "완료" : "수정"}</Text>
+                  </TouchableOpacity>
+                );
+              })()}
+            </View>
+            {editingWorkoutFb[(log as any).workoutId ?? (log as any).id] ? (
+              <TextInput
+                value={personalFeedbackInputs[(log as any).workoutId ?? (log as any).id] ?? ""}
+                onChangeText={(t) => setPersonalFeedbackInputs((prev) => ({ ...prev, [(log as any).workoutId ?? (log as any).id]: t }))}
+                multiline
+                autoFocus
+                style={{ backgroundColor: "#fff", borderWidth: 1, borderColor: Colors.green, borderRadius: 10, padding: 10, fontSize: 13, color: Colors.text, textAlignVertical: "top", minHeight: 60 }}
+              />
+            ) : (
+              <Text style={{ fontSize: 13, color: Colors.text, lineHeight: 20 }}>
+                {log.feedback}
+              </Text>
+            )}
           </View>
         ) : null}
 
@@ -4520,6 +4740,7 @@ export default function MemberDetailScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: "#fff" }}>
       <KeyboardAwareScrollView
+        ref={detailScrollRef}
         keyboardShouldPersistTaps="handled"
         enableOnAndroid
         extraScrollHeight={80}
@@ -4530,129 +4751,42 @@ export default function MemberDetailScreen() {
         }}
       >
         {/* 헤더 */}
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: 16,
-          }}
-        >
-          {/* 왼쪽: 뒤로 + 이름 + 뱃지 */}
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 10,
-              flex: 1,
-            }}
-          >
-            <TouchableOpacity
-              onPress={() =>
-                router.push(
-                  fromNotifications
-                    ? "/(tabs)/trainer/notifications"
-                    : ("/(tabs)/trainer/members" as any),
-                )
-              }
-            >
-              <Text style={{ fontSize: 22, color: Colors.textMuted }}>←</Text>
-            </TouchableOpacity>
-            <Text
-              style={{ fontSize: 22, fontWeight: "800", color: Colors.text }}
-            >
+        <View style={{ height: 52, marginBottom: 6, marginHorizontal: -4 }}>
+          {/* 이름 + 상태 절대 중앙 */}
+          <View style={{ position: "absolute", left: 44, right: 44, top: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontSize: 20, fontWeight: "800", color: Colors.text }}>
               {member.user.name}
             </Text>
-            {/* 미연동 / OT 뱃지 */}
-            {isManual && (
-              <TouchableOpacity
-                onPress={isOt ? undefined : () => setInviteModalVisible(true)}
-                activeOpacity={isOt ? 1 : 0.7}
-                style={{
-                  backgroundColor: isOt ? "#FFF7ED" : "#F3F4F6",
-                  borderWidth: 1,
-                  borderColor: isOt ? "#FDBA7455" : "#D1D5DB",
-                  borderRadius: 8,
-                  paddingHorizontal: 10,
-                  paddingVertical: 3,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 11,
-                    fontWeight: "800",
-                    color: isOt ? "#F97316" : "#6B7280",
-                  }}
-                >
+            {isManual ? (
+              <TouchableOpacity onPress={isOt ? undefined : () => setInviteModalVisible(true)} activeOpacity={isOt ? 1 : 0.7}>
+                <Text style={{ fontSize: 11, color: isOt ? "#F97316" : "#9CA3AF", marginTop: 2 }}>
                   {isOt ? "OT" : "미연동"}
                 </Text>
               </TouchableOpacity>
-            )}
-            <TouchableOpacity
-              onPress={() => {
-                setEditNameInput(member.user.name);
-                setEditPhoneInput((member as any).phone ?? "");
-                setEditNameVisible(true);
-              }}
-              style={{
-                paddingHorizontal: 8,
-                paddingVertical: 4,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: Colors.border,
-                backgroundColor: Colors.bgSub,
-              }}
-            >
-              <Text style={{ fontSize: 12, color: Colors.textMuted }}>
-                회원정보 수정
-              </Text>
-            </TouchableOpacity>
-          </View>
-          {/* 오른쪽: 공지사항 + ⋮ 메뉴 */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <TouchableOpacity
-              onPress={() =>
-                router.push(
-                  `/(tabs)/trainer/member-notices?memberId=${memberId}&memberName=${encodeURIComponent(member.user.name)}&isManual=${isManual}` as any,
-                )
-              }
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: Colors.border,
-                backgroundColor: Colors.bgSub,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  color: Colors.textSub,
-                  fontWeight: "600",
-                }}
-              >
-                공지사항
-              </Text>
-            </TouchableOpacity>
-            {!isReadOnly && (
-              <TouchableOpacity
-                onPress={handleMemberMenu}
-                disabled={memberActionLoading}
-                style={{ padding: 8 }}
-              >
-                <Text
-                  style={{
-                    fontSize: 22,
-                    color: Colors.textMuted,
-                    fontWeight: "700",
-                  }}
-                >
-                  ⋮
-                </Text>
-              </TouchableOpacity>
+            ) : (
+              <Text style={{ fontSize: 11, color: Colors.green, marginTop: 2 }}>핏로그 연동</Text>
             )}
           </View>
+          {/* 좌: 뒤로 */}
+          <TouchableOpacity
+            onPress={() =>
+              router.push(
+                fromNotifications
+                  ? "/(tabs)/trainer/notifications"
+                  : ("/(tabs)/trainer/members" as any),
+              )
+            }
+            style={{ position: "absolute", left: 0, top: 0, bottom: 0, justifyContent: "center", paddingHorizontal: 4 }}
+          >
+            <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
+          </TouchableOpacity>
+          {/* 우: ⋮ */}
+          <TouchableOpacity
+            onPress={openMorePanel}
+            style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: 44, alignItems: "center", justifyContent: "center" }}
+          >
+            <Text style={{ fontSize: 22, color: "#4B5563", fontWeight: "700", letterSpacing: 2 }}>⋮</Text>
+          </TouchableOpacity>
         </View>
         {!isManual && member.goal && (
           <View
@@ -4714,9 +4848,10 @@ export default function MemberDetailScreen() {
         <View
           style={{
             backgroundColor: Colors.bgSub,
-            borderRadius: 14,
-            padding: 16,
-            marginBottom: 16,
+            borderRadius: 12,
+            paddingHorizontal: 12,
+            paddingVertical: 7,
+            marginBottom: 10,
             borderWidth: 1,
             borderColor: Colors.border,
           }}
@@ -4726,34 +4861,20 @@ export default function MemberDetailScreen() {
               flexDirection: "row",
               justifyContent: "space-between",
               alignItems: "center",
-              marginBottom: member.ptTotal > 0 ? 10 : 0,
+              marginBottom: member.ptTotal > 0 ? 8 : 0,
             }}
           >
-            <View
-              style={{ flexDirection: "row", gap: 16, alignItems: "flex-end" }}
-            >
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
               <View>
-                <Text style={{ fontSize: 11, color: Colors.textMuted }}>
-                  잔여 PT
-                </Text>
-                <Text
-                  style={{ fontSize: 28, fontWeight: "900", color: "#4A90FF" }}
-                >
+                <Text style={{ fontSize: 10, color: Colors.textMuted }}>잔여 PT</Text>
+                <Text style={{ fontSize: 22, fontWeight: "900", color: "#4A90FF" }}>
                   {member.ptRemaining ?? 0}회
                 </Text>
               </View>
               {member.ptTotal > 0 && (
                 <View>
-                  <Text style={{ fontSize: 11, color: Colors.textMuted }}>
-                    총
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 16,
-                      fontWeight: "700",
-                      color: Colors.textSub,
-                    }}
-                  >
+                  <Text style={{ fontSize: 10, color: Colors.textMuted }}>총</Text>
+                  <Text style={{ fontSize: 14, fontWeight: "700", color: Colors.textSub }}>
                     {member.ptTotal}회
                   </Text>
                 </View>
@@ -4769,16 +4890,14 @@ export default function MemberDetailScreen() {
               }}
               style={{
                 paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 8,
+                paddingVertical: 5,
+                borderRadius: 7,
                 backgroundColor: Colors.bgSub,
                 borderWidth: 1,
                 borderColor: Colors.border,
               }}
             >
-              <Text style={{ fontSize: 12, color: Colors.textMuted }}>
-                수정
-              </Text>
+              <Text style={{ fontSize: 12, color: Colors.textMuted }}>수정</Text>
             </TouchableOpacity>
           </View>
           {member.ptTotal > 0 && (
@@ -4882,7 +5001,7 @@ export default function MemberDetailScreen() {
         {tab === 1 && !isManual && (
           <View>
             {/* 주간 캘린더 */}
-            <WeekCalendar />
+            <CalendarCard />
 
             {/* 식단 사진 목록 */}
             {dietPhotos.length === 0 ? (
@@ -4976,15 +5095,19 @@ export default function MemberDetailScreen() {
                       marginBottom: 8,
                     }}
                   >
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        color: Colors.text,
-                        lineHeight: 18,
-                      }}
-                    >
-                      {dayFeedback.content}
-                    </Text>
+                    {editingDietFb ? (
+                      <TextInput
+                        value={dayFeedbackInput}
+                        onChangeText={setDayFeedbackInput}
+                        multiline
+                        autoFocus
+                        style={{ borderWidth: 1, borderColor: Colors.green, borderRadius: 8, padding: 8, fontSize: 12, color: Colors.text, textAlignVertical: "top", minHeight: 56 }}
+                      />
+                    ) : (
+                      <Text style={{ fontSize: 12, color: Colors.text, lineHeight: 18 }}>
+                        {dayFeedback.content}
+                      </Text>
+                    )}
                     <Text
                       style={{
                         fontSize: 10,
@@ -4995,8 +5118,24 @@ export default function MemberDetailScreen() {
                       {dayFeedback.createdAt?.slice(0, 10)} ·{" "}
                       {dayFeedback.trainerName} 트레이너
                     </Text>
+                    <TouchableOpacity
+                      disabled={sendingDayFeedback}
+                      onPress={async () => {
+                        if (!editingDietFb) {
+                          setDayFeedbackInput(dayFeedback.content ?? "");
+                          setEditingDietFb(true);
+                        } else {
+                          await sendDayFeedback();
+                          setEditingDietFb(false);
+                        }
+                      }}
+                      style={{ alignSelf: "flex-end", marginTop: 4, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: Colors.green + "55", backgroundColor: editingDietFb ? Colors.green : Colors.greenLight }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: "800", color: editingDietFb ? "#fff" : Colors.green }}>{editingDietFb ? "완료" : "수정"}</Text>
+                    </TouchableOpacity>
                   </View>
                 )}
+                {!dayFeedback && (
                 <View
                   style={{
                     flexDirection: "row",
@@ -5029,7 +5168,10 @@ export default function MemberDetailScreen() {
                     }}
                   />
                   <TouchableOpacity
-                    onPress={sendDayFeedback}
+                    onPress={async () => {
+                      await sendDayFeedback();
+                      setEditingDietFb(false);
+                    }}
                     disabled={sendingDayFeedback || !dayFeedbackInput.trim()}
                     style={{
                       backgroundColor: dayFeedbackInput.trim()
@@ -5049,6 +5191,7 @@ export default function MemberDetailScreen() {
                     )}
                   </TouchableOpacity>
                 </View>
+                )}
               </View>
             )}
             {dietPhotos.length > 0 && myTrainerId && (
@@ -5066,7 +5209,7 @@ export default function MemberDetailScreen() {
         {/* ── 운동 탭 ── */}
         {tab === 0 && (
           <View>
-            <WeekCalendar />
+            <CalendarCard />
 
             {/* 선택 날짜 + PT 수업 등록 버튼 */}
             <View
@@ -5077,42 +5220,11 @@ export default function MemberDetailScreen() {
                 marginBottom: 12,
               }}
             >
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-              >
-                <Text
-                  style={{
-                    fontSize: 15,
-                    fontWeight: "700",
-                    color: Colors.textSub,
-                  }}
-                >
-                  {selectedDateKey} 기록
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View style={{ width: 3, height: 14, borderRadius: 2, backgroundColor: Colors.green }} />
+                <Text style={{ fontSize: 14, fontWeight: "700", color: Colors.text }}>
+                  {selectedDateKey}
                 </Text>
-                <TouchableOpacity
-                  onPress={async () => {
-                    await fetchFitLogHistory();
-                    setShowHistoryModal(true);
-                  }}
-                  style={{
-                    borderWidth: 1,
-                    borderColor: Colors.green + "55",
-                    borderRadius: 8,
-                    paddingHorizontal: 8,
-                    paddingVertical: 3,
-                    backgroundColor: Colors.green + "11",
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 11,
-                      color: Colors.green,
-                      fontWeight: "700",
-                    }}
-                  >
-                    전체 운동 기록
-                  </Text>
-                </TouchableOpacity>
               </View>
               {dayPtLogs.length === 0 && (
                 <TouchableOpacity
@@ -5150,7 +5262,7 @@ export default function MemberDetailScreen() {
                             style: "destructive",
                             onPress: () => {
                               AsyncStorage.removeItem(draftKey);
-                              setShowFitLogForm(true);
+                              openFitLogForm();
                             },
                           },
                           {
@@ -5173,33 +5285,25 @@ export default function MemberDetailScreen() {
                                 if (parsed.ptMissions)
                                   setPtMissions(parsed.ptMissions);
                               } catch {}
-                              setShowFitLogForm(true);
+                              openFitLogForm();
                             },
                           },
                         ],
                       );
                     } else {
-                      setShowFitLogForm(true);
+                      openFitLogForm();
                     }
                   }}
                   style={{
-                    backgroundColor: Colors.green + "22",
-                    borderRadius: 8,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderWidth: 1,
-                    borderColor: Colors.green + "55",
+                    width: 32,
+                    height: 32,
+                    borderRadius: 16,
+                    backgroundColor: Colors.green,
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
                 >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "700",
-                      color: Colors.green,
-                    }}
-                  >
-                    + 운동일지 등록
-                  </Text>
+                  <Text style={{ fontSize: 20, color: "#fff", lineHeight: 22 }}>+</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -5356,7 +5460,7 @@ export default function MemberDetailScreen() {
                             undefined,
                           )}
                           {/* 트레이너 피드백 입력 */}
-                          {!isAllCardioLog && <View
+                          {!isAllCardioLog && !log.feedback && <View
                             style={{
                               backgroundColor: Colors.bgSub,
                               borderRadius: 12,
@@ -5377,6 +5481,7 @@ export default function MemberDetailScreen() {
                             >
                               {member.user.name}님 운동 피드백
                             </Text>
+                            {!log.feedback && (
                             <View
                               style={{
                                 flexDirection: "row",
@@ -5414,7 +5519,10 @@ export default function MemberDetailScreen() {
                                 }}
                               />
                               <TouchableOpacity
-                                onPress={() => sendPersonalFeedback(wid)}
+                                onPress={async () => {
+                                  await sendPersonalFeedback(wid);
+                                  setEditingWorkoutFb((prev) => ({ ...prev, [wid]: false }));
+                                }}
                                 disabled={
                                   sendingPersonalFeedback[wid] ||
                                   !(personalFeedbackInputs[wid] ?? "").trim()
@@ -5444,6 +5552,7 @@ export default function MemberDetailScreen() {
                                 )}
                               </TouchableOpacity>
                             </View>
+                            )}
                           </View>}
                         </View>
                       );
@@ -5464,27 +5573,6 @@ export default function MemberDetailScreen() {
                     <CommentSection targetType="WORKOUT_LOG" targetId={commentId} />
                   ) : null;
                 })()}
-
-                {/* 오운완 인증샷 버튼 — PT 기록 있을 때만 */}
-                {dayPtLogs.length > 0 && (
-                  <TouchableOpacity
-                    onPress={() => setOuwanVisible(true)}
-                    style={{
-                      marginTop: 8,
-                      paddingVertical: 8,
-                      borderRadius: 10,
-                      backgroundColor: "#fff",
-                      borderWidth: 1,
-                      borderColor: Colors.green + "55",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Text style={{ fontSize: 13, fontWeight: "600", color: Colors.green }}>
-                      오늘 운동 인증하기
-                    </Text>
-                  </TouchableOpacity>
-                )}
               </View>
             ) : (
               !isToday && (
@@ -5951,12 +6039,14 @@ export default function MemberDetailScreen() {
         )}
       </KeyboardAwareScrollView>
 
-      {/* PT 수업 등록/수정 모달 */}
-      <Modal
-        visible={showFitLogForm}
-        transparent={false}
-        animationType="slide"
-        onRequestClose={() => resetFitLogForm()}
+      {/* PT 수업 등록/수정 패널 */}
+      {showFitLogForm && (
+      <Animated.View
+        style={{
+          position: "absolute", top: 0, bottom: 0, left: 0, right: 0,
+          zIndex: 998,
+          transform: [{ translateX: fitLogSlideAnim }],
+        }}
       >
         <View style={{ flex: 1, backgroundColor: "#fff" }}>
           {/* 헤더 */}
@@ -5976,10 +6066,10 @@ export default function MemberDetailScreen() {
               style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
             >
               <TouchableOpacity
-                onPress={() => resetFitLogForm()}
+                onPress={closeFitLogForm}
                 style={{ padding: 4 }}
               >
-                <Text style={{ fontSize: 22, color: Colors.text }}>←</Text>
+                <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
               </TouchableOpacity>
               <Text
                 style={{
@@ -6107,7 +6197,7 @@ export default function MemberDetailScreen() {
             <TouchableOpacity
               onPress={async () => {
                 await fetchFitLogHistory();
-                setShowHistoryModal(true);
+                openHistoryPanel();
               }}
               style={{
                 flexDirection: "row",
@@ -7152,80 +7242,9 @@ export default function MemberDetailScreen() {
             </View>
           </KeyboardAwareScrollView>
 
-          {/* 전체 운동 기록 바텀시트 (폼 모달 안) */}
-          <Modal
-            visible={showHistoryModal}
-            transparent
-            animationType="slide"
-            onRequestClose={() => setShowHistoryModal(false)}
-          >
-            <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }}>
-              <View
-                style={{
-                  flex: 1,
-                  marginTop: 60,
-                  backgroundColor: "#fff",
-                  borderTopLeftRadius: 24,
-                  borderTopRightRadius: 24,
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    paddingHorizontal: 20,
-                    paddingTop: 20,
-                    paddingBottom: 14,
-                    borderBottomWidth: 1,
-                    borderBottomColor: Colors.border,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 17,
-                      fontWeight: "800",
-                      color: Colors.text,
-                    }}
-                  >
-                    {member?.user?.name}님 운동 기록
-                  </Text>
-                  <TouchableOpacity onPress={() => setShowHistoryModal(false)}>
-                    <Text style={{ fontSize: 22, color: Colors.textMuted }}>
-                      ✕
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-                {allFitLogs.length === 0 ? (
-                  <View
-                    style={{
-                      flex: 1,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Text style={{ fontSize: 36, marginBottom: 12 }}>📋</Text>
-                    <Text style={{ fontSize: 15, color: Colors.textMuted }}>
-                      등록된 운동 기록이 없어요
-                    </Text>
-                  </View>
-                ) : (
-                  <HistoryTable
-                    dateOnly
-                    logs={allFitLogs}
-                    trainerPlan={trainerPlan}
-                    onViewMedia={(mediaList) => {
-                      setShowHistoryModal(false);
-                      setMediaGallery(mediaList);
-                      setMediaGalleryIndex(0);
-                    }}
-                  />
-                )}
-              </View>
-            </View>
-          </Modal>
         </View>
-      </Modal>
+      </Animated.View>
+      )}
 
       {/* 운동로그 카카오톡 공유 확인 모달 */}
       <Modal
@@ -7332,109 +7351,85 @@ export default function MemberDetailScreen() {
         </View>
       </Modal>
 
-      {/* 운동 기록 전체보기 모달 */}
-      <Modal
-        visible={showHistoryModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowHistoryModal(false)}
-      >
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }}>
+      {/* 운동 기록 전체보기 (오른쪽 슬라이드) */}
+      {showHistoryModal && (
+        <Animated.View style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 998, transform: [{ translateX: historySlideAnim }] }}>
+          <View style={{ flex: 1, backgroundColor: "#FFFFFF", paddingTop: insets.top }}>
           <View
             style={{
               flex: 1,
-              marginTop: 60,
               backgroundColor: "#fff",
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
+              overflow: "hidden",
             }}
           >
             {/* 헤더 */}
             <View
               style={{
+                height: 52,
                 flexDirection: "row",
                 alignItems: "center",
-                justifyContent: "space-between",
-                paddingHorizontal: 20,
-                paddingTop: 20,
-                paddingBottom: 14,
+                gap: 4,
+                paddingHorizontal: 4,
                 borderBottomWidth: 1,
-                borderBottomColor: Colors.border,
+                borderBottomColor: "#E8EBF0",
               }}
             >
-              <Text
-                style={{ fontSize: 17, fontWeight: "800", color: Colors.text }}
+              <TouchableOpacity
+                onPress={closeHistoryPanel}
+                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
               >
-                {member?.user?.name}님 운동 기록
-              </Text>
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
-              >
-                <TouchableOpacity
-                  onPress={exportWorkoutPdf}
-                  disabled={pdfGenerating}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 4,
-                    backgroundColor: Colors.bgSub,
-                    borderRadius: 8,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderWidth: 1,
-                    borderColor: Colors.border,
-                    opacity: pdfGenerating ? 0.5 : 1,
-                  }}
-                >
-                  {pdfGenerating ? (
-                    <ActivityIndicator size="small" color={Colors.textMuted} />
-                  ) : (
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        color: Colors.textSub,
-                        fontWeight: "700",
-                      }}
-                    >
-                      PDF
-                    </Text>
-                  )}
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setShowHistoryModal(false)}>
-                  <Text style={{ fontSize: 22, color: Colors.textMuted }}>
-                    ✕
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {allFitLogs.length === 0 ? (
-              <View
+                <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
+              </TouchableOpacity>
+              <Text style={{ fontSize: 19, fontWeight: "700", letterSpacing: -0.4 }}>전체 운동 기록</Text>
+              <Text style={{ fontSize: 14, color: "#6B7280", marginLeft: 4 }}>{member?.user?.name}</Text>
+              <View style={{ flex: 1 }} />
+              <TouchableOpacity
+                onPress={exportWorkoutPdf}
+                disabled={pdfGenerating}
                 style={{
-                  flex: 1,
+                  height: 36,
+                  paddingHorizontal: 12,
+                  borderWidth: 1,
+                  borderColor: "#D5DAE2",
+                  borderRadius: 10,
+                  flexDirection: "row",
                   alignItems: "center",
-                  justifyContent: "center",
+                  gap: 5,
+                  opacity: pdfGenerating ? 0.5 : 1,
+                  marginRight: 8,
                 }}
               >
+                {pdfGenerating ? (
+                  <ActivityIndicator size="small" color={Colors.textMuted} />
+                ) : (
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: "#374151" }}>⬇ PDF</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+            {/* 본문 - HistoryTable */}
+            {allFitLogs.length === 0 ? (
+              <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
                 <Text style={{ fontSize: 36, marginBottom: 12 }}>📋</Text>
-                <Text style={{ fontSize: 15, color: Colors.textMuted }}>
-                  등록된 운동 기록이 없어요
-                </Text>
+                <Text style={{ fontSize: 15, color: Colors.textMuted }}>등록된 운동 기록이 없어요</Text>
               </View>
             ) : (
               <HistoryTable
                 logs={allFitLogs}
                 trainerPlan={trainerPlan}
                 onViewMedia={(mediaList) => {
-                  setShowHistoryModal(false);
-                  setMediaGallery(mediaList);
-                  setMediaGalleryIndex(0);
+                  closeHistoryPanel();
+                  setTimeout(() => {
+                    setMediaGallery(mediaList);
+                    setMediaGalleryIndex(0);
+                    openMediaGallery();
+                  }, 260);
                 }}
               />
             )}
           </View>
-        </View>
-      </Modal>
+          </View>
+        </Animated.View>
+      )}
 
       {/* PT 직접 수정 모달 */}
       <Modal
@@ -8226,15 +8221,16 @@ export default function MemberDetailScreen() {
                       resizeMode="contain"
                     />
                   </ScrollView>
-                ) : (
+                ) : idx === mediaGalleryIndex ? (
                   <Video
                     source={{ uri: media.url }}
                     style={{ width: FULL_W, height: FULL_H * 0.7 }}
                     resizeMode={ResizeMode.CONTAIN}
                     useNativeControls
-                    shouldPlay={idx === mediaGalleryIndex}
+                    shouldPlay={false}
+                    onError={() => {}}
                   />
-                )}
+                ) : null}
               </View>
             ))}
           </ScrollView>
@@ -8468,7 +8464,271 @@ export default function MemberDetailScreen() {
         </TouchableOpacity>
       </Modal>
 
-      {/* ⋮ 메뉴 바텀시트 */}
+      {/* ⋮ 오른쪽 슬라이드 패널 */}
+      {moreDropdownVisible && (
+        <Animated.View
+          style={{
+            position: "absolute",
+            top: 0, bottom: 0, left: 0, right: 0,
+            zIndex: 999,
+            transform: [{ translateX: moreSlideAnim }],
+          }}
+        >
+          <View style={{ flex: 1, backgroundColor: "#F2F2F7", paddingTop: insets.top }}>
+            {/* 헤더 */}
+            <View style={{ flexDirection: "row", alignItems: "center", height: 52, paddingHorizontal: 16 }}>
+              <TouchableOpacity
+                onPress={closeMorePanel}
+                style={{ paddingRight: 16, paddingVertical: 8 }}
+              >
+                <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
+              </TouchableOpacity>
+              <View style={{ flex: 1 }} />
+            </View>
+            {/* 프로필 */}
+            <View style={{ alignItems: "center", paddingVertical: 24 }}>
+              <View style={{
+                width: 72, height: 72, borderRadius: 36,
+                backgroundColor: Colors.green + "33",
+                alignItems: "center", justifyContent: "center",
+                marginBottom: 10,
+              }}>
+                <Text style={{ fontSize: 28, fontWeight: "700", color: Colors.green }}>
+                  {(member?.user?.name ?? "?")[0]}
+                </Text>
+              </View>
+              <Text style={{ fontSize: 18, fontWeight: "700", color: "#1C1F23" }}>{member?.user?.name ?? ""}</Text>
+              {!isManual && member?.phone && (
+                <Text style={{ fontSize: 13, color: "#6B7280", marginTop: 2 }}>{(member as any).phone}</Text>
+              )}
+            </View>
+
+            {/* 메뉴 그룹 */}
+            <View style={{ backgroundColor: "#FFFFFF", borderRadius: 12, marginHorizontal: 16, marginTop: 16, overflow: "hidden" }}>
+              <TouchableOpacity
+                onPress={() => {
+                  closeMorePanel();
+                  setTimeout(() => router.push(
+                    `/(tabs)/trainer/member-notices?memberId=${memberId}&memberName=${encodeURIComponent(member?.user?.name ?? "")}&isManual=${isManual}` as any,
+                  ), 260);
+                }}
+                style={{ height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}
+              >
+                <Text style={{ fontSize: 15, color: "#1C1F23", flex: 1 }}>공지사항</Text>
+                <Text style={{ fontSize: 18, color: "#C7C7CC" }}>›</Text>
+              </TouchableOpacity>
+              <View style={{ height: 0.5, backgroundColor: "#E5E5EA", marginLeft: 16 }} />
+              <TouchableOpacity
+                onPress={async () => {
+                  closeMorePanel();
+                  await fetchFitLogHistory();
+                  setTimeout(() => openHistoryPanel(), 260);
+                }}
+                style={{ height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}
+              >
+                <Text style={{ fontSize: 15, color: "#1C1F23", flex: 1 }}>전체 운동 기록</Text>
+                <Text style={{ fontSize: 18, color: "#C7C7CC" }}>›</Text>
+              </TouchableOpacity>
+              <View style={{ height: 0.5, backgroundColor: "#E5E5EA", marginLeft: 16 }} />
+              <TouchableOpacity
+                onPress={() => {
+                  closeMorePanel();
+                  setTimeout(() => openMediaGallery(), 260);
+                }}
+                style={{ height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}
+              >
+                <Text style={{ fontSize: 15, color: "#1C1F23", flex: 1 }}>사진·영상</Text>
+                <Text style={{ fontSize: 18, color: "#C7C7CC" }}>›</Text>
+              </TouchableOpacity>
+              <View style={{ height: 0.5, backgroundColor: "#E5E5EA", marginLeft: 16 }} />
+              <TouchableOpacity
+                onPress={() => {
+                  closeMorePanel();
+                  if (dayPtLogs.length === 0) {
+                    setTimeout(() => Alert.alert("운동 인증", "선택한 날짜에 PT 기록이 없어요."), 260);
+                    return;
+                  }
+                  setTimeout(() => setOuwanVisible(true), 260);
+                }}
+                style={{ height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}
+              >
+                <Text style={{ fontSize: 15, color: "#1C1F23", flex: 1 }}>오늘 운동 인증하기</Text>
+                <Text style={{ fontSize: 18, color: "#C7C7CC" }}>›</Text>
+              </TouchableOpacity>
+              <View style={{ height: 0.5, backgroundColor: "#E5E5EA", marginLeft: 16 }} />
+              <TouchableOpacity
+                onPress={() => {
+                  setEditNameInput(member?.user?.name ?? "");
+                  setEditPhoneInput((member as any)?.phone ?? "");
+                  setEditNameVisible(true);
+                }}
+                style={{ height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}
+              >
+                <Text style={{ fontSize: 15, color: "#1C1F23", flex: 1 }}>회원정보 수정</Text>
+                <Text style={{ fontSize: 18, color: "#C7C7CC" }}>›</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* 위험 액션 */}
+            {!isReadOnly && (
+              <View style={{ backgroundColor: "#FFFFFF", borderRadius: 12, marginHorizontal: 16, marginTop: 12, overflow: "hidden" }}>
+                <TouchableOpacity
+                  onPress={() => {
+                    closeMorePanel();
+                    setTimeout(() => handleMemberMenu(), 300);
+                  }}
+                  style={{ height: 54, flexDirection: "row", alignItems: "center", paddingHorizontal: 16 }}
+                >
+                  <Text style={{ fontSize: 15, color: "#EF4444" }}>
+                    {isManual ? "비활성화 / 삭제" : "연결 해제"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </Animated.View>
+      )}
+
+      {/* 사진·영상 모아보기 */}
+      {showMediaGallery && (
+      <Animated.View style={{
+        position: "absolute", top: 0, bottom: 0, left: 0, right: 0,
+        zIndex: 998,
+        transform: [{ translateX: mediaSlideAnim }],
+      }}>
+        <View style={{ flex: 1, backgroundColor: "#FFFFFF", paddingTop: insets.top }}>
+          {/* 헤더 */}
+          <View
+            style={{
+              height: 52,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              paddingHorizontal: 4,
+              borderBottomWidth: 1,
+              borderBottomColor: "#E8EBF0",
+            }}
+          >
+            <TouchableOpacity
+              onPress={closeMediaGallery}
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
+            </TouchableOpacity>
+            <Text style={{ fontSize: 19, fontWeight: "700", letterSpacing: -0.4 }}>사진·영상</Text>
+            <Text style={{ fontSize: 14, color: "#6B7280", marginLeft: 4 }}>{member?.user?.name}</Text>
+          </View>
+          {/* 미디어 목록: allFitLogs에서 집계 */}
+          {(() => {
+            type MediaEntry = {
+              id: number | string;
+              url: string;
+              mediaType: "IMAGE" | "VIDEO";
+              takenAt: string;
+              logTitle?: string;
+            };
+            const allMedia: MediaEntry[] = [];
+            (allFitLogs.length > 0 ? allFitLogs : fitLogs).forEach((log: any) => {
+              const date = String(log.date ?? log.logDate ?? "").slice(0, 10);
+              const pushMedia = (m: any) => {
+                if (!m?.url) return;
+                allMedia.push({
+                  id: m.id ?? m.publicId ?? Math.random(),
+                  url: m.url,
+                  mediaType: m.mediaType ?? (String(m.url).toLowerCase().includes("video") ? "VIDEO" : "IMAGE"),
+                  takenAt: date,
+                  logTitle: log.title ?? log.memo?.slice(0, 20) ?? "",
+                });
+              };
+              // 로그 레벨 미디어
+              (log.mediaList ?? []).forEach(pushMedia);
+              // 운동별 미디어 (mediaList 우선, 없으면 media 단일)
+              (log.exercises ?? []).forEach((ex: any) => {
+                const exMediaList = ex.mediaList ?? [];
+                if (exMediaList.length > 0) {
+                  exMediaList.forEach(pushMedia);
+                } else if (ex.media) {
+                  pushMedia(ex.media);
+                }
+              });
+            });
+            // 날짜 내림차순 정렬 → 날짜별 그룹
+            allMedia.sort((a, b) => b.takenAt.localeCompare(a.takenAt));
+            const dayGroups: { date: string; label: string; items: MediaEntry[] }[] = [];
+            allMedia.forEach((m) => {
+              const [y, mo, d] = m.takenAt.split("-");
+              const label = `${y}년 ${Number(mo)}월 ${Number(d)}일`;
+              const last = dayGroups[dayGroups.length - 1];
+              if (!last || last.date !== m.takenAt) dayGroups.push({ date: m.takenAt, label, items: [m] });
+              else last.items.push(m);
+            });
+            if (allMedia.length === 0) {
+              return (
+                <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+                  <Text style={{ fontSize: 36, marginBottom: 12 }}>📸</Text>
+                  <Text style={{ fontSize: 15, color: "#6B7280" }}>등록된 사진·영상이 없어요</Text>
+                </View>
+              );
+            }
+            const ITEM_SIZE = (FULL_W - 4) / 3;
+            return (
+              <ScrollView style={{ flex: 1 }}>
+                {dayGroups.map((g) => (
+                  <View key={g.date}>
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "600",
+                        color: "#9CA3AF",
+                        paddingHorizontal: 14,
+                        paddingTop: 18,
+                        paddingBottom: 8,
+                        letterSpacing: 0.3,
+                      }}
+                    >
+                      {g.label}
+                    </Text>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 2 }}>
+                      {g.items.map((item, idx) => (
+                        <TouchableOpacity
+                          key={idx}
+                          onPress={() => {
+                            closeMediaGallery();
+                            setTimeout(() => {
+                              setMediaGallery([{ url: item.url, mediaType: item.mediaType }]);
+                              setMediaGalleryIndex(0);
+                            }, 250);
+                          }}
+                          style={{
+                            width: ITEM_SIZE,
+                            height: ITEM_SIZE,
+                            backgroundColor: item.mediaType === "VIDEO" ? "#E3F2EA" : "#E6EEFC",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          {item.mediaType === "IMAGE" ? (
+                            <Image
+                              source={{ uri: item.url }}
+                              style={{ width: ITEM_SIZE, height: ITEM_SIZE }}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <VideoThumb url={item.url} size={ITEM_SIZE} />
+                          )}
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                ))}
+              </ScrollView>
+            );
+          })()}
+        </View>
+      </Animated.View>
+      )}
+
+      {/* ⋮ 관리 바텀시트 (연결 해제 / 비활성화 / 삭제) */}
       <Modal
         transparent
         visible={menuVisible}

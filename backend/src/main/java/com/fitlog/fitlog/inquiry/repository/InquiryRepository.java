@@ -9,4 +9,5 @@ import java.util.List;
 public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
     List<Inquiry> findByTrainerOrderByCreatedAtDesc(Trainer trainer);
     List<Inquiry> findAllByOrderByCreatedAtDesc();
+    void deleteByTrainer(Trainer trainer);
 }

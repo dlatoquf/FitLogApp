@@ -1705,7 +1705,7 @@ export default function TrainerScheduleScreen() {
       <ScrollView
         contentContainerStyle={{
           paddingHorizontal: 12,
-          paddingTop: 56,
+          paddingTop: 68,
           paddingBottom: 40,
         }}
         refreshControl={
@@ -1717,17 +1717,18 @@ export default function TrainerScheduleScreen() {
         }
       >
         {/* ── 헤더 ─────────────────────────────────────────────────────────── */}
-        <View style={{ marginBottom: 16 }}>
+        <View style={{ marginBottom: 16, paddingHorizontal: 8 }}>
           {fromNotifications && (
             <TouchableOpacity
               onPress={() => router.push("/(tabs)/trainer/notifications" as any)}
-              style={{ flexDirection: "row", alignItems: "center", marginBottom: 8, gap: 4 }}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 24 }}
+              style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", height: 44, marginBottom: 4, gap: 2, paddingRight: 12 }}
             >
-              <Text style={{ fontSize: 18, color: Colors.green, fontWeight: "700" }}>‹</Text>
+              <Text style={{ fontSize: 28, color: Colors.green, lineHeight: 32 }}>‹</Text>
               <Text style={{ fontSize: 15, color: Colors.green, fontWeight: "600" }}>알림</Text>
             </TouchableOpacity>
           )}
-          <Text style={{ fontSize: 24, fontWeight: "800", color: Colors.text }}>
+          <Text style={{ fontSize: 22, fontWeight: "800", color: Colors.text }}>
             일정
           </Text>
         </View>
