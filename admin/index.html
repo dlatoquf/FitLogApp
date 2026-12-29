@@ -1,603 +1,696 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FitLog Admin</title>
-  <style>
-    :root {
-      --green: #00c896;
-      --green-dark: #00a87e;
-      --bg: #0f1117;
-      --surface: #1a1d27;
-      --surface2: #22263a;
-      --border: #2e3248;
-      --text: #f0f2ff;
-      --muted: #7b82a8;
-      --red: #ff5c5c;
-      --blue: #5c9dff;
-      --orange: #ff9944;
-      --purple: #a78bfa;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="referrer" content="no-referrer" />
+<title>FitLog 관리자</title>
+<style>
+  :root {
+    --bg: #f4f6f5; --surface: #fff; --soft: #f0f3f2; --line: #dfe5e2;
+    --text: #17211d; --muted: #5d6b65;
+    --brand: #007a5c; --brand-dark: #00624a; --brand-soft: #dff5ed;
+    --red: #b8322a; --red-soft: #fce8e6; --blue: #245fb5; --blue-soft: #e5eefb;
+    --amber: #8a5300; --amber-soft: #fdf0d9; --gray-soft: #e9edeb;
+    --side: 208px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; word-break: keep-all; overflow-wrap: anywhere; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .muted { color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; }
+  .logo { font-weight: 800; font-size: 20px; letter-spacing: -.5px; }
+  .logo span { color: var(--brand); }
 
-    /* ── 로그인 ── */
-    #login-screen {
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      height: 100vh; gap: 20px;
-    }
-    .login-logo { font-size: 32px; font-weight: 800; letter-spacing: -1px; }
-    .login-logo span { color: var(--green); }
-    .login-sub { font-size: 13px; color: var(--muted); }
-    .login-box {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
-      padding: 32px 28px; width: 300px; display: flex; flex-direction: column; gap: 14px;
-    }
-    .login-box input {
-      background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
-      padding: 13px 16px; color: var(--text); font-size: 18px; text-align: center;
-      letter-spacing: 6px; outline: none; width: 100%;
-    }
-    .login-box input:focus { border-color: var(--green); }
-    .login-box button {
-      background: var(--green); color: #000; font-weight: 700; font-size: 15px;
-      border: none; border-radius: 10px; padding: 13px; cursor: pointer; width: 100%;
-      transition: background 0.15s;
-    }
-    .login-box button:hover { background: var(--green-dark); }
-    #login-error { color: var(--red); font-size: 13px; min-height: 18px; text-align: center; }
+  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 14px; font-weight: 600; white-space: nowrap; }
+  .btn:hover { border-color: var(--brand); color: var(--brand); }
+  .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .btn.primary:hover { background: var(--brand-dark); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .field { width: 100%; border: 1px solid #b9c4bf; background: #fff; border-radius: 8px; padding: 10px 12px; }
 
-    /* ── 레이아웃 ── */
-    #admin-screen { display: none; }
-    .sidebar {
-      position: fixed; top: 0; left: 0; bottom: 0; width: 220px;
-      background: var(--surface); border-right: 1px solid var(--border);
-      display: flex; flex-direction: column; z-index: 10; overflow-y: auto;
-    }
-    .sidebar-logo {
-      padding: 24px 20px 20px; font-size: 18px; font-weight: 800; letter-spacing: -0.5px;
-      border-bottom: 1px solid var(--border); flex-shrink: 0;
-    }
-    .sidebar-logo span { color: var(--green); }
-    .nav { flex: 1; padding: 12px 0; }
-    .nav-group-label {
-      padding: 14px 20px 6px; font-size: 10px; font-weight: 700; color: var(--muted);
-      text-transform: uppercase; letter-spacing: 0.8px;
-    }
-    .nav-item {
-      display: flex; align-items: center; gap: 10px;
-      padding: 11px 20px; font-size: 14px; font-weight: 500; color: var(--muted);
-      cursor: pointer; transition: all 0.15s; border-radius: 0;
-    }
-    .nav-item:hover { color: var(--text); background: var(--surface2); }
-    .nav-item.active { color: var(--green); background: rgba(0,200,150,0.08); border-right: 2px solid var(--green); }
-    .nav-icon { font-size: 16px; width: 20px; text-align: center; }
-    .sidebar-footer { padding: 16px 20px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--border); flex-shrink: 0; }
+  #login { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  #login form { width: 100%; max-width: 340px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 32px 28px; display: grid; gap: 14px; }
+  #login label { font-weight: 600; font-size: 13px; }
+  .error { color: var(--red); font-size: 13px; }
 
-    .main { margin-left: 220px; padding: 32px; min-height: 100vh; }
-    .page-header { margin-bottom: 24px; }
-    .page-title { font-size: 22px; font-weight: 700; }
-    .page-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  #side { position: fixed; inset: 0 auto 0 0; width: var(--side); background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow-y: auto; }
+  #side .logo { padding: 22px 20px 14px; }
+  #nav { flex: 1; padding: 0 10px; }
+  .nav-group { padding: 14px 10px 4px; font-size: 12px; color: var(--muted); }
+  .nav-item { display: flex; justify-content: space-between; align-items: center; width: 100%; border: 0; background: none; text-align: left; padding: 9px 10px; border-radius: 8px; font-weight: 500; white-space: nowrap; }
+  .nav-item:hover { background: var(--soft); }
+  .nav-item.active { background: var(--brand-soft); color: var(--brand-dark); font-weight: 700; }
+  .count { background: var(--red); color: #fff; font-size: 12px; font-weight: 700; border-radius: 10px; padding: 0 7px; }
+  #side footer { padding: 14px 20px; border-top: 1px solid var(--line); }
+  .link { border: 0; background: none; color: var(--brand); font-weight: 600; padding: 2px 0; text-align: left; }
+  .link:hover { text-decoration: underline; }
 
-    /* ── 통계 카드 ── */
-    .stats { display: flex; gap: 14px; margin-bottom: 24px; flex-wrap: wrap; }
-    .stat-card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-      padding: 18px 22px; flex: 1; min-width: 120px;
-    }
-    .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
-    .stat-value { font-size: 28px; font-weight: 700; color: var(--green); }
+  #main { margin-left: var(--side); padding: 28px 32px 60px; max-width: 1500px; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 20px; }
+  h1 { font-size: 24px; letter-spacing: -.5px; line-height: 1.3; }
+  h2 { font-size: 16px; }
+  .head-actions { display: flex; gap: 8px; }
 
-    /* ── 테이블 ── */
-    .toolbar {
-      display: flex; gap: 10px; margin-bottom: 16px; align-items: center;
-    }
-    .search-input {
-      flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-      padding: 10px 14px; color: var(--text); font-size: 14px; outline: none;
-    }
-    .search-input:focus { border-color: var(--green); }
-    .search-input::placeholder { color: var(--muted); }
-    .refresh-btn {
-      background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
-      color: var(--text); padding: 10px 16px; font-size: 13px; font-weight: 600;
-      cursor: pointer; transition: all 0.15s; white-space: nowrap;
-    }
-    .refresh-btn:hover { border-color: var(--green); color: var(--green); }
+  .kpis { display: flex; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 20px; overflow: hidden; }
+  .kpi { flex: 1 1 auto; white-space: nowrap; border: 0; background: none; text-align: left; padding: 16px 20px; box-shadow: 1px 1px 0 var(--line); }
+  button.kpi:hover { background: var(--soft); }
+  .kpi b { display: block; font-size: 24px; line-height: 1.3; }
+  .kpi.alert b { color: var(--red); }
+  .kpi span { color: var(--muted); font-size: 13px; }
 
-    .table-wrap {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-      overflow: hidden;
-    }
-    table { width: 100%; border-collapse: collapse; }
-    thead th {
-      padding: 13px 16px; text-align: left; font-size: 11px; font-weight: 700;
-      color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px;
-      background: var(--surface2); border-bottom: 1px solid var(--border);
-    }
-    tbody td { padding: 13px 16px; font-size: 13px; border-bottom: 1px solid var(--border); }
-    tbody tr:last-child td { border-bottom: none; }
-    tbody tr:hover td { background: rgba(255,255,255,0.02); }
-    .td-truncate { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-width: 0; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 11px 18px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; }
+  .row:last-child { border-bottom: 0; }
+  button.row:hover { background: var(--soft); }
+  .row > div { min-width: 0; }
+  .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    .badge {
-      display: inline-block; padding: 3px 9px; border-radius: 20px;
-      font-size: 11px; font-weight: 700; letter-spacing: 0.3px;
-    }
-    .badge-trainer { background: rgba(0,200,150,0.15); color: var(--green); }
-    .badge-member  { background: rgba(92,157,255,0.15); color: var(--blue); }
-    .badge-null    { background: rgba(123,130,168,0.15); color: var(--muted); }
-    .badge-active  { background: rgba(0,200,150,0.15); color: var(--green); }
-    .badge-deleted { background: rgba(255,92,92,0.15); color: var(--red); }
-    .badge-confirmed { background: rgba(0,200,150,0.15); color: var(--green); }
-    .badge-open    { background: rgba(92,157,255,0.15); color: var(--blue); }
-    .badge-completed { background: rgba(123,130,168,0.15); color: var(--muted); }
-    .badge-cancelled { background: rgba(255,92,92,0.15); color: var(--red); }
+  .segments { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .segment { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 12px 16px; text-align: left; }
+  .segment:hover { border-color: var(--brand); }
+  .segment b { display: block; font-size: 22px; line-height: 1.3; }
+  .segment span { color: var(--muted); font-size: 13px; }
+  .segment[aria-pressed=true] { background: var(--brand); border-color: var(--brand); color: #fff; }
+  .segment[aria-pressed=true] span { color: #fff; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+  .tools input[type=search] { flex: 1 1 240px; }
+  .tools select, .tools input[type=date] { width: auto; }
+  .summary { color: var(--muted); margin-bottom: 8px; font-size: 13px; }
 
-    .loading, .empty {
-      text-align: center; padding: 60px; color: var(--muted); font-size: 14px;
-    }
-    .updated { font-size: 12px; color: var(--muted); margin-left: auto; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: var(--soft); text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th button { border: 0; background: none; font-weight: 600; font-size: 13px; color: var(--muted); padding: 10px 14px; width: 100%; text-align: left; white-space: nowrap; }
+  th button:hover, th[aria-sort] button { color: var(--text); }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--soft); }
+  td.right, th.right button { text-align: right; }
+  .thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; display: block; background: var(--soft); }
 
-    /* 페이지네이션 */
-    .pagination {
-      display: flex; align-items: center; justify-content: center;
-      gap: 6px; margin-top: 16px;
-    }
-    .page-btn {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-      color: var(--muted); padding: 7px 12px; font-size: 13px; cursor: pointer;
-      transition: all 0.15s; min-width: 36px; text-align: center;
-    }
-    .page-btn:hover { border-color: var(--green); color: var(--green); }
-    .page-btn.active { background: var(--green); border-color: var(--green); color: #000; font-weight: 700; }
-    .page-btn:disabled { opacity: 0.3; cursor: default; }
-    .page-info { font-size: 13px; color: var(--muted); padding: 0 8px; }
+  .tag { display: inline-block; border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 600; background: var(--gray-soft); color: #46534d; white-space: nowrap; }
+  .tag.green { background: var(--brand-soft); color: var(--brand-dark); }
+  .tag.blue { background: var(--blue-soft); color: var(--blue); }
+  .tag.red { background: var(--red-soft); color: var(--red); }
+  .tag.amber { background: var(--amber-soft); color: var(--amber); }
 
-    /* ── 모바일 상단 탭바 ── */
-    .mobile-topbar {
-      display: none;
-      position: fixed; top: 0; left: 0; right: 0; z-index: 20;
-      background: var(--surface); border-bottom: 1px solid var(--border);
-    }
-    .mobile-topbar-logo {
-      font-size: 16px; font-weight: 800; padding: 12px 16px 8px;
-      border-bottom: 1px solid var(--border);
-    }
-    .mobile-topbar-logo span { color: var(--green); }
-    .mobile-tabs {
-      display: flex; overflow-x: auto; -webkit-overflow-scrolling: touch;
-    }
-    .mobile-tabs::-webkit-scrollbar { display: none; }
-    .mobile-tab {
-      flex: 0 0 auto; min-width: 64px; padding: 10px 4px; text-align: center;
-      font-size: 11px; font-weight: 600; color: var(--muted); cursor: pointer;
-      border-bottom: 2px solid transparent; white-space: nowrap; transition: all 0.15s;
-    }
-    .mobile-tab.active { color: var(--green); border-bottom-color: var(--green); }
-    .mobile-tab-icon { font-size: 16px; display: block; margin-bottom: 2px; }
+  .state { padding: 48px 20px; text-align: center; color: var(--muted); }
+  .state .btn { margin-top: 12px; }
+  .pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; }
 
-    @media (max-width: 768px) {
-      .sidebar { display: none; }
-      .mobile-topbar { display: block; }
-      .main { margin-left: 0; padding: 16px 14px; padding-top: 96px; }
-      .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-      table { min-width: 500px; }
-      .stat-card { min-width: 100px; padding: 14px 16px; }
-      .stat-value { font-size: 22px; }
-      .page-title { font-size: 18px; }
-      .toolbar { flex-wrap: wrap; }
-      .search-input { min-width: 0; }
-    }
-  </style>
+  .inbox { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; min-height: 480px; }
+  .inbox-list { border-right: 1px solid var(--line); max-height: 72vh; overflow-y: auto; }
+  .inbox-item { display: block; width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; padding: 13px 18px; }
+  .inbox-item:hover { background: var(--soft); }
+  .inbox-item.active { background: var(--brand-soft); }
+  .inbox-item .top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .inbox-body { padding: 22px 24px; min-width: 0; }
+  .inbox-body h2 { font-size: 18px; }
+  .message { white-space: pre-wrap; background: var(--soft); border-radius: 10px; padding: 14px 16px; margin: 14px 0 20px; }
+  .inbox-body label { font-weight: 600; display: block; margin-bottom: 6px; }
+  .inbox-body textarea { min-height: 170px; resize: vertical; }
+  .templates { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .templates .btn { padding: 4px 10px; font-size: 13px; }
+  .send { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; }
+
+  dialog { border: 0; background: var(--surface); color: var(--text); }
+  dialog::backdrop { background: rgba(15, 25, 20, .45); }
+  #drawer { margin: 0 0 0 auto; width: min(560px, 100vw); height: 100vh; height: 100dvh; max-height: none; max-width: none; padding: 24px; overflow-y: auto; }
+  .drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+  .drawer-head h2 { font-size: 20px; }
+  dl { display: grid; grid-template-columns: 110px 1fr; margin-bottom: 22px; }
+  dt, dd { padding: 8px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+  dt { color: var(--muted); }
+  dd { white-space: pre-wrap; }
+  .photo { width: 100%; max-height: 420px; object-fit: contain; border-radius: 10px; background: var(--soft); margin-bottom: 14px; }
+  .note { font-size: 13px; color: var(--muted); margin: 4px 0 10px; }
+  .related { border: 1px solid var(--line); border-radius: 10px; margin-top: 12px; overflow: hidden; }
+  .confirm { margin: auto; border-radius: 14px; padding: 24px; width: min(440px, calc(100vw - 32px)); }
+  .confirm p { margin: 8px 0 16px; }
+  .confirm .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--text); color: #fff; border-radius: 10px; padding: 11px 18px; max-width: calc(100vw - 32px); }
+
+  @media (max-width: 860px) {
+    #side { position: sticky; top: 0; inset: auto; width: auto; border-right: 0; border-bottom: 1px solid var(--line); z-index: 5; }
+    #side .logo { padding: 12px 16px 4px; }
+    #side footer { position: absolute; right: 16px; top: 10px; border: 0; padding: 0; }
+    #nav { display: flex; overflow-x: auto; padding: 4px 10px 8px; }
+    .nav-group { display: none; }
+    .nav-item { width: auto; flex: none; gap: 6px; padding: 9px 12px; }
+    #main { margin-left: 0; padding: 18px 16px 48px; }
+    .cols, .inbox { grid-template-columns: 1fr; }
+    .inbox-list { border-right: 0; border-bottom: 1px solid var(--line); max-height: 280px; }
+    .inbox-body { padding: 18px 16px; }
+    .kpi { flex-basis: 50%; }
+    .segments { grid-template-columns: 1fr 1fr; }
+    .field { font-size: 16px; }
+    .send { flex-wrap: wrap; }
+  }
+</style>
 </head>
 <body>
 
-<div id="login-screen">
-  <div class="login-logo">Fit<span>Log</span></div>
-  <div class="login-sub">관리자 전용 페이지</div>
-  <div class="login-box">
-    <input id="pw-input" type="password" placeholder="••••••" maxlength="10" />
-    <div id="login-error"></div>
-    <button onclick="login()">로그인</button>
-  </div>
+<div id="login">
+  <form id="login-form">
+    <div class="logo">Fit<span>Log</span> 관리자</div>
+    <label for="pw">비밀번호</label>
+    <input class="field" id="pw" type="password" autocomplete="current-password" required />
+    <div class="error" id="login-error" role="alert" hidden></div>
+    <button class="btn primary" id="login-btn">로그인</button>
+  </form>
 </div>
 
-<div id="admin-screen">
-  <!-- 모바일 상단 탭바 -->
-  <div class="mobile-topbar">
-    <div class="mobile-topbar-logo">Fit<span>Log</span> <span style="font-size:11px;color:var(--muted);font-weight:500;">Admin</span></div>
-    <div class="mobile-tabs">
-      <div class="mobile-tab active" onclick="switchTab('users')" data-tab="users"><span class="mobile-tab-icon">👤</span>유저</div>
-      <div class="mobile-tab" onclick="switchTab('trainers')" data-tab="trainers"><span class="mobile-tab-icon">🏋️</span>트레이너</div>
-      <div class="mobile-tab" onclick="switchTab('members')" data-tab="members"><span class="mobile-tab-icon">🙋</span>회원</div>
-      <div class="mobile-tab" onclick="switchTab('payments')" data-tab="payments"><span class="mobile-tab-icon">💳</span>PT결제</div>
-      <div class="mobile-tab" onclick="switchTab('schedules')" data-tab="schedules"><span class="mobile-tab-icon">📅</span>스케줄</div>
-      <div class="mobile-tab" onclick="switchTab('workout-logs')" data-tab="workout-logs"><span class="mobile-tab-icon">💪</span>운동로그</div>
-      <div class="mobile-tab" onclick="switchTab('diet-photos')" data-tab="diet-photos"><span class="mobile-tab-icon">🥗</span>식단</div>
-      <div class="mobile-tab" onclick="switchTab('body-logs')" data-tab="body-logs"><span class="mobile-tab-icon">⚖️</span>바디로그</div>
-      <div class="mobile-tab" onclick="switchTab('comments')" data-tab="comments"><span class="mobile-tab-icon">💬</span>댓글</div>
-    </div>
-  </div>
-
-  <aside class="sidebar">
-    <div class="sidebar-logo">Fit<span>Log</span></div>
-    <nav class="nav">
-      <div class="nav-group-label">유저 관리</div>
-      <div class="nav-item active" data-tab="users" onclick="switchTab('users')">
-        <span class="nav-icon">👤</span><span>유저</span>
-      </div>
-      <div class="nav-item" data-tab="trainers" onclick="switchTab('trainers')">
-        <span class="nav-icon">🏋️</span><span>트레이너</span>
-      </div>
-      <div class="nav-item" data-tab="members" onclick="switchTab('members')">
-        <span class="nav-icon">🙋</span><span>회원</span>
-      </div>
-      <div class="nav-item" data-tab="payments" onclick="switchTab('payments')">
-        <span class="nav-icon">💳</span><span>PT 결제</span>
-      </div>
-      <div class="nav-group-label">활동 데이터</div>
-      <div class="nav-item" data-tab="schedules" onclick="switchTab('schedules')">
-        <span class="nav-icon">📅</span><span>스케줄</span>
-      </div>
-      <div class="nav-item" data-tab="workout-logs" onclick="switchTab('workout-logs')">
-        <span class="nav-icon">💪</span><span>운동 로그</span>
-      </div>
-      <div class="nav-item" data-tab="diet-photos" onclick="switchTab('diet-photos')">
-        <span class="nav-icon">🥗</span><span>식단</span>
-      </div>
-      <div class="nav-item" data-tab="body-logs" onclick="switchTab('body-logs')">
-        <span class="nav-icon">⚖️</span><span>바디로그</span>
-      </div>
-      <div class="nav-item" data-tab="comments" onclick="switchTab('comments')">
-        <span class="nav-icon">💬</span><span>댓글</span>
-      </div>
-    </nav>
-    <div class="sidebar-footer" id="last-updated"></div>
+<div id="app" hidden>
+  <aside id="side">
+    <div class="logo">Fit<span>Log</span></div>
+    <nav id="nav" aria-label="관리 메뉴"></nav>
+    <footer><button class="link" id="logout">로그아웃</button></footer>
   </aside>
-
-  <main class="main">
-    <div class="page-header">
-      <div class="page-title" id="page-title">유저</div>
-      <div class="page-sub" id="page-sub"></div>
+  <main id="main">
+    <div class="head">
+      <div><h1 id="title"></h1><div class="muted" id="updated"></div></div>
+      <div class="head-actions">
+        <button class="btn" id="csv">엑셀용 저장</button>
+        <button class="btn" id="refresh">새로고침</button>
+      </div>
     </div>
-    <div class="stats" id="stats-area"></div>
-    <div class="toolbar">
-      <input class="search-input" id="search-input" type="text" placeholder="검색..." oninput="onSearch()" />
-      <button class="refresh-btn" onclick="loadCurrentTab()">↻ 새로고침</button>
-    </div>
-    <div class="table-wrap">
-      <div id="table-area"><div class="loading">불러오는 중...</div></div>
-    </div>
-    <div class="pagination" id="pagination"></div>
+    <div id="view"></div>
   </main>
 </div>
 
+<dialog id="drawer" aria-label="상세 정보"></dialog>
+<dialog id="confirm" class="confirm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <input class="field" id="confirm-input" type="password" autocomplete="off" aria-labelledby="confirm-title" />
+    <div class="actions">
+      <button class="btn" value="cancel" formnovalidate>취소</button>
+      <button class="btn primary" id="confirm-ok" value="ok">확인</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+
 <script>
+(() => {
+  'use strict';
   const API = 'https://fitlog-api.duckdns.org';
-  const PAGE_SIZE = 20;
-  let pw = '';
-  let currentTab = 'users';
-  let currentPage = 1;
+  const PAGE_SIZE = 30;
+  const $ = id => document.getElementById(id);
 
-  // 탭별 캐시된 데이터
-  const cache = {};
+  // 화면에 넣는 모든 데이터는 반드시 esc()를 거친다 (사용자가 입력한 내용이 코드로 실행되는 것을 방지)
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const blank = v => v === null || v === undefined || v === '' || v === '-';
+  const text = v => blank(v) ? '<span class="muted">-</span>' : esc(v);
+  const won = v => Number(v || 0).toLocaleString('ko-KR') + '원';
+  const safeUrl = v => /^https?:\/\//i.test(v || '') ? v : '';
+  const pad = n => String(n).padStart(2, '0');
+  const day = (offset = 0) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 
-  const tabMeta = {
-    'users':        { title: '유저', sub: '전체 가입 유저 목록', endpoint: 'users' },
-    'trainers':     { title: '트레이너', sub: '등록된 트레이너 목록', endpoint: 'trainers' },
-    'members':      { title: '회원', sub: '등록된 회원 목록', endpoint: 'members' },
-    'payments':     { title: 'PT 결제내역', sub: '전체 결제 내역', endpoint: 'payments' },
-    'schedules':    { title: '스케줄', sub: '전체 PT 스케줄', endpoint: 'schedules' },
-    'workout-logs': { title: '운동 로그', sub: '전체 운동 기록', endpoint: 'workout-logs' },
-    'diet-photos':  { title: '식단', sub: '전체 식단 사진', endpoint: 'diet-photos' },
-    'body-logs':    { title: '바디로그', sub: '전체 바디로그 기록', endpoint: 'body-logs' },
-    'comments':     { title: '댓글', sub: '전체 댓글 목록', endpoint: 'comments' },
+  const LABELS = {
+    TRAINER: ['트레이너', 'green'], MEMBER: ['회원', 'blue'],
+    ACTIVE: ['활성', 'green'], INACTIVE: ['비활성', ''],
+    OPEN: ['빈 시간', ''], REQUESTED: ['신청', 'amber'], CONFIRMED: ['확정', 'green'], COMPLETED: ['완료', 'blue'], CANCELED: ['취소', 'red'], CANCELLED: ['취소', 'red'], NO_SHOW: ['노쇼', 'red'],
+    PENDING: ['미답변', 'red'], ANSWERED: ['답변완료', 'green'],
+    PERSONAL: ['개인 운동', ''], true: ['삭제됨', 'red'], false: ['정상', 'green'],
+  };
+  const labelOf = v => LABELS[v]?.[0] ?? String(v);
+  const tag = v => v === '-' ? '<span class="muted">-</span>' : blank(v) ? '<span class="muted">미설정</span>' : `<span class="tag ${LABELS[v]?.[1] ?? ''}">${esc(labelOf(v))}</span>`;
+
+  const id = { key: 'id', label: 'ID' };
+  const trainer = { key: 'trainerName', label: '트레이너' };
+  const member = { key: 'memberName', label: '회원', bold: true };
+  const memo = { key: 'memo', label: '메모' };
+  const created = { key: 'createdAt', label: '등록일' };
+
+  const VIEWS = {
+    home: { title: '홈' },
+    inquiries: { title: '문의', group: '운영' },
+    users: { title: '가입자', group: '사람', date: 'createdAt', filters: ['deleted'], cols: [id, { key: 'name', label: '이름', bold: true }, { key: 'email', label: '이메일' }, { key: 'role', label: '역할', tag: true }, { key: 'plan', label: '플랜', tag: true }, { key: 'createdAt', label: '가입일' }, { key: 'deleted', label: '상태', tag: true }] },
+    trainers: { title: '트레이너', group: '사람', filters: ['plan'], cols: [id, { key: 'name', label: '이름', bold: true }, { key: 'email', label: '이메일' }, { key: 'gymName', label: '헬스장' }, { key: 'trainerCode', label: '코드' }, { key: 'memberCount', label: '회원 수', num: true }, { key: 'plan', label: '플랜', tag: true }, { key: 'joinedAt', label: '가입일' }] },
+    members: { title: '회원', group: '사람', date: 'joinedAt', filters: ['status', 'trainerName'], cols: [id, { key: 'name', label: '이름', bold: true }, { key: 'email', label: '이메일' }, trainer, { key: 'ptRemaining', label: '잔여 PT', num: true }, { key: 'ptTotal', label: '전체 PT', num: true }, { key: 'status', label: '상태', tag: true }, { key: 'joinedAt', label: '가입일' }] },
+    payments: { title: 'PT 결제', group: '기록', date: 'paidAt', filters: ['trainerName', 'status'], cols: [id, trainer, member, { key: 'amount', label: '금액', num: true, fmt: won }, { key: 'sessions', label: '횟수', num: true }, memo, { key: 'paidAt', label: '결제일' }, { key: 'status', label: '상태', tag: true }] },
+    schedules: { title: '일정', group: '기록', date: 'date', filters: ['status', 'trainerName'], cols: [id, { key: 'date', label: '날짜' }, { key: 'startTime', label: '시작' }, { key: 'endTime', label: '종료' }, trainer, member, { key: 'sessionType', label: '유형' }, { key: 'status', label: '상태', tag: true }, { key: 'note', label: '메모' }] },
+    'workout-logs': { title: '운동일지', group: '기록', date: 'logDate', filters: ['trainerName', 'workoutType'], cols: [id, { key: 'logDate', label: '운동일' }, trainer, member, { key: 'workoutType', label: '유형', tag: true }, { key: 'conditionScore', label: '컨디션', num: true }, memo, created] },
+    'diet-photos': { title: '식단', group: '기록', date: 'date', filters: ['label'], cols: [id, { key: 'photoUrl', label: '사진', photo: true }, member, { key: 'date', label: '날짜' }, { key: 'label', label: '구분' }] },
+    'body-logs': { title: '바디로그', group: '기록', date: 'logDate', filters: [], cols: [id, { key: 'logDate', label: '측정일' }, member, { key: 'weight', label: '체중(kg)', num: true }, { key: 'bodyFat', label: '체지방률(%)', num: true }, { key: 'muscleMass', label: '근육량(kg)', num: true }, memo, created] },
+    comments: { title: '댓글', group: '기록', date: 'createdAt', filters: ['authorRole', 'deleted'], cols: [id, { key: 'authorName', label: '작성자', bold: true }, { key: 'authorRole', label: '역할', tag: true }, { key: 'content', label: '내용' }, { key: 'targetType', label: '대상' }, { key: 'targetDate', label: '대상 날짜' }, created, { key: 'deleted', label: '상태', tag: true }] },
   };
 
-  document.getElementById('pw-input').addEventListener('keydown', e => {
-    if (e.key === 'Enter') login();
-  });
+  // 가입자 화면 위쪽 버튼. 누르면 해당하는 사람만 목록에 나온다
+  const SEGMENTS = {
+    all: ['전체', () => true],
+    trainer: ['트레이너', u => u.role === 'TRAINER'],
+    pro: ['프로 트레이너', u => u.role === 'TRAINER' && u.plan === 'PRO'],
+    member: ['회원', u => u.role === 'MEMBER'],
+  };
 
-  function login() {
-    const input = document.getElementById('pw-input').value.trim();
-    if (input === '364900') {
-      pw = input;
-      document.getElementById('login-screen').style.display = 'none';
-      document.getElementById('admin-screen').style.display = 'block';
-      loadCurrentTab();
-    } else {
-      document.getElementById('login-error').textContent = '비밀번호가 틀렸습니다.';
-    }
+  // 비밀번호와 관리자 키는 이 탭에만 보관되고, 탭을 닫으면 사라진다
+  let pw = sessionStorage.getItem('fitlog-pw') || '';
+  let adminKey = sessionStorage.getItem('fitlog-key') || '';
+  let view = 'home';
+  let state = {};
+  let selectedInquiry = null;
+  let inquiryFilter = 'PENDING';
+  const drafts = {};
+  const cache = {};
+  const loading = {};
+
+  class AuthError extends Error {}
+
+  async function request(path, options) {
+    const res = await fetch(API + path, options);
+    if (res.status === 401 || res.status === 403) throw new AuthError('인증 실패');
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(body?.message || `서버 오류 (${res.status})`);
+    return body;
   }
 
-  function switchTab(tab) {
-    currentTab = tab;
-    currentPage = 1;
-
-    document.querySelectorAll('.nav-item').forEach(n => {
-      n.classList.toggle('active', n.dataset.tab === tab);
-    });
-    document.querySelectorAll('.mobile-tab').forEach(n => {
-      n.classList.toggle('active', n.dataset.tab === tab);
-    });
-
-    const meta = tabMeta[tab];
-    document.getElementById('page-title').textContent = meta.title;
-    document.getElementById('page-sub').textContent = meta.sub;
-    document.getElementById('search-input').value = '';
-    document.getElementById('search-input').placeholder = '검색...';
-
-    if (cache[tab]) {
-      renderStats();
-      renderTable();
-    } else {
-      loadCurrentTab();
-    }
+  function load(name, force) {
+    if (loading[name]) return loading[name];
+    if (cache[name] && !force) return Promise.resolve(cache[name]);
+    const job = name === 'inquiries'
+      ? request('/api/admin/inquiry', { headers: { 'X-Admin-Key': adminKey } })
+      : request(`/api/admin/${name}?pw=${encodeURIComponent(pw)}`);
+    loading[name] = job.then(rows => {
+      if (!Array.isArray(rows)) throw new Error('예상하지 못한 응답입니다.');
+      // 신규가 항상 먼저 오도록 정렬
+      return cache[name] = rows.sort((a, b) => b.id - a.id);
+    }).finally(() => { delete loading[name]; });
+    return loading[name];
   }
 
-  async function loadCurrentTab() {
-    const tab = currentTab;
-    const meta = tabMeta[tab];
-    document.getElementById('table-area').innerHTML = '<div class="loading">불러오는 중...</div>';
-    document.getElementById('stats-area').innerHTML = '';
-    document.getElementById('pagination').innerHTML = '';
+  // 회원·트레이너 API에는 가입일이 없어서 가입자 목록에서 이메일+이름으로 찾아 붙인다
+  async function loadView(name, force) {
+    if (name === 'users') {
+      // 가입자 API에는 플랜이 없어서 트레이너 목록에서 찾아 붙인다
+      const [users, trainers] = await Promise.all([load('users', force), load('trainers', force)]);
+      const plans = new Map(trainers.map(t => [`${t.email}|${t.name}`, t.plan]));
+      users.forEach(u => { u.plan = u.role === 'TRAINER' ? plans.get(`${u.email}|${u.name}`) ?? null : '-'; });
+      return users;
+    }
+    if (name !== 'members' && name !== 'trainers') return load(name, force);
+    const [rows, users] = await Promise.all([load(name, force), load('users', force)]);
+    const joined = new Map(users.map(u => [`${u.email}|${u.name}`, u.createdAt]));
+    rows.forEach(r => { r.joinedAt = r.email ? joined.get(`${r.email}|${r.name}`) ?? null : null; });
+    return rows;
+  }
+
+  function toast(message) {
+    $('toast').textContent = message;
+    $('toast').hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => { $('toast').hidden = true; }, 4000);
+  }
+
+  function ask({ title, body, ok, input }) {
+    $('confirm-title').textContent = title;
+    $('confirm-text').textContent = body;
+    $('confirm-ok').textContent = ok;
+    $('confirm-input').hidden = !input;
+    $('confirm-input').required = !!input;
+    $('confirm-input').value = '';
+    const dialog = $('confirm');
+    dialog.returnValue = '';
+    dialog.showModal();
+    // Enter가 '취소'가 아니라 확인 버튼을 누르게 한다
+    $('confirm-input').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('confirm-ok').click(); } };
+    if (input) $('confirm-input').focus(); else $('confirm-ok').focus();
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok' ? (input ? $('confirm-input').value.trim() : true) : null), { once: true });
+    });
+  }
+
+  function renderNav() {
+    const pending = (cache.inquiries || []).filter(q => q.status === 'PENDING').length;
+    let group;
+    $('nav').innerHTML = Object.entries(VIEWS).map(([name, v]) => {
+      const heading = v.group && v.group !== group ? `<div class="nav-group">${v.group}</div>` : '';
+      group = v.group;
+      return `${heading}<button class="nav-item ${name === view ? 'active' : ''}" ${name === view ? 'aria-current="page"' : ''} data-go="${name}">${v.title}${name === 'inquiries' && pending ? `<span class="count">${pending}</span>` : ''}</button>`;
+    }).join('');
+  }
+
+  const showError = (el, err) => {
+    el.innerHTML = `<div class="panel state">불러오지 못했어요. ${esc(err.message === 'Failed to fetch' ? '인터넷 연결이나 서버 상태를 확인해 주세요.' : err.message)}<br><button class="btn" data-retry>다시 시도</button></div>`;
+  };
+
+  function signOut(message) {
+    sessionStorage.removeItem('fitlog-pw');
+    sessionStorage.removeItem('fitlog-key');
+    if (message) sessionStorage.setItem('fitlog-message', message);
+    location.reload();
+  }
+
+  async function open(name, force, segment) {
+    if (!VIEWS[name]) name = 'home';
+    if (name !== view || !state.sort) state = { q: '', filters: {}, from: '', to: '', sort: 'id', desc: true, page: 1, segment: 'all' };
+    if (segment) state.segment = segment;
+    view = name;
+    if (location.hash !== '#' + name) history.pushState(null, '', '#' + name);
+    $('title').textContent = VIEWS[name].title;
+    $('csv').hidden = !VIEWS[name].cols;
+    $('updated').textContent = '';
+    renderNav();
+    document.querySelector('.nav-item.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    $('view').innerHTML = '<div class="panel state">불러오는 중</div>';
     try {
-      const data = await fetch(`${API}/api/admin/${meta.endpoint}?pw=${pw}`).then(r => r.json());
-      cache[tab] = Array.isArray(data) ? data : [];
-      document.getElementById('last-updated').textContent = new Date().toLocaleTimeString('ko-KR');
-      renderStats();
-      renderTable();
-    } catch {
-      document.getElementById('table-area').innerHTML = '<div class="empty">서버 연결 오류</div>';
+      if (name === 'home') await renderHome(force);
+      else if (name === 'inquiries') await renderInquiries(force);
+      else { await loadView(name, force); if (view === name) renderTableView(); }
+      if (view === name) $('updated').textContent = `${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })} 기준`;
+    } catch (err) {
+      if (view !== name) return;
+      if (err instanceof AuthError) return signOut('다시 로그인해 주세요.');
+      showError($('view'), err);
     }
   }
 
-  function onSearch() {
-    currentPage = 1;
-    renderTable();
-  }
-
-  function renderStats() {
-    const el = document.getElementById('stats-area');
-    const data = cache[currentTab] || [];
-    if (currentTab === 'users') {
-      const t = data.filter(u => u.role === 'TRAINER').length;
-      const m = data.filter(u => u.role === 'MEMBER').length;
-      el.innerHTML = stat('전체', data.length) + stat('트레이너', t) + stat('회원', m);
-    } else if (currentTab === 'trainers') {
-      const totalMembers = data.reduce((s, t) => s + (t.memberCount || 0), 0);
-      el.innerHTML = stat('전체 트레이너', data.length) + stat('총 회원 수', totalMembers);
-    } else if (currentTab === 'members') {
-      const active = data.filter(m => m.status === 'ACTIVE').length;
-      el.innerHTML = stat('전체 회원', data.length) + stat('활성', active);
-    } else if (currentTab === 'payments') {
-      const total = data.reduce((s, p) => s + (p.amount || 0), 0);
-      el.innerHTML = stat('결제 건수', data.length) + stat('총 매출', total.toLocaleString() + '원');
-    } else if (currentTab === 'schedules') {
-      const confirmed = data.filter(s => s.status === 'CONFIRMED').length;
-      el.innerHTML = stat('전체 스케줄', data.length) + stat('확정', confirmed);
-    } else if (currentTab === 'workout-logs') {
-      el.innerHTML = stat('전체 운동로그', data.length);
-    } else if (currentTab === 'diet-photos') {
-      el.innerHTML = stat('전체 식단 사진', data.length);
-    } else if (currentTab === 'body-logs') {
-      el.innerHTML = stat('전체 바디로그', data.length);
-    } else if (currentTab === 'comments') {
-      const deleted = data.filter(c => c.deleted).length;
-      el.innerHTML = stat('전체 댓글', data.length) + stat('삭제됨', deleted);
-    } else {
-      el.innerHTML = stat('전체', data.length);
+  /* ── 홈 ── */
+  async function renderHome(force) {
+    // 서버 부담을 줄이려고 홈에서는 가벼운 목록만 부른다. 일정·운동일지 등은 메뉴를 열 때 불러온다
+    const [users, payments] = await Promise.all([loadView('users', force), load('payments', force)]);
+    let inquiries = null;
+    if (adminKey) {
+      try { inquiries = await load('inquiries', force); }
+      catch (err) { if (err instanceof AuthError) forgetKey(); }
     }
+    if (view !== 'home') return;
+    renderNav();
+    const pending = inquiries?.filter(q => q.status === 'PENDING');
+    const recent = users.filter(u => u.createdAt >= day(-6));
+    const month = day().slice(0, 7);
+    const paid = payments.filter(p => String(p.paidAt).startsWith(month));
+    const kpi = (go, label, value, cls = '', segment = '') => `<button class="kpi ${cls}" data-go="${go}" data-segment-to="${segment}"><span>${label}</span><b class="num">${value}</b></button>`;
+    $('view').innerHTML = `
+      <div class="kpis">
+        ${kpi('inquiries', '미답변 문의', pending ? pending.length + '건' : '키 필요', pending?.length ? 'alert' : '')}
+        ${kpi('users', '최근 7일 가입', recent.length + '명')}
+        ${Object.entries(SEGMENTS).map(([k, [label, test]]) => kpi('users', k === 'all' ? '전체 가입자' : label, users.filter(test).length + '명', '', k)).join('')}
+        ${kpi('payments', '이번 달 PT 결제', won(paid.reduce((s, p) => s + Number(p.amount || 0), 0)))}
+      </div>
+      <div class="cols">
+        <section class="panel">
+          <div class="panel-head"><h2>답변을 기다리는 문의</h2><button class="link" data-go="inquiries">모두 보기</button></div>
+          ${!pending ? '<div class="state">문의를 보려면 관리자 키가 필요해요.<br><button class="btn" data-go="inquiries">키 입력하기</button></div>'
+            : pending.slice(0, 7).map(q => `<button class="row" data-inquiry="${q.id}"><div><div class="cut"><b>${esc(q.title)}</b></div><div class="muted cut">${esc(q.trainerName)}: ${esc(q.content)}</div></div><span class="muted num cut">${esc(q.createdAt?.slice(5, 10))}</span></button>`).join('') || '<div class="state">모든 문의에 답변했어요.</div>'}
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>새로 가입한 사람</h2><button class="link" data-go="users">모두 보기</button></div>
+          ${users.slice(0, 7).map(u => `<button class="row" data-row="users:${u.id}"><div><div class="cut"><b>${text(u.name)}</b> ${tag(u.role)}</div><div class="muted cut">${text(u.email)}</div></div><span class="muted num cut">${text(u.createdAt)}</span></button>`).join('') || '<div class="state">가입자가 없어요.</div>'}
+        </section>
+      </div>`;
   }
 
-  function stat(label, value) {
-    return `<div class="stat-card"><div class="stat-label">${label}</div><div class="stat-value">${value}</div></div>`;
+  /* ── 문의 ── */
+  function forgetKey() {
+    adminKey = '';
+    sessionStorage.removeItem('fitlog-key');
+    delete cache.inquiries;
   }
 
-  function renderTable() {
-    const q = document.getElementById('search-input').value.toLowerCase();
-    const el = document.getElementById('table-area');
-    const data = cache[currentTab] || [];
-
-    let filtered;
-    if (currentTab === 'users') {
-      filtered = data.filter(u => match(u.name, u.email, q));
-    } else if (currentTab === 'trainers') {
-      filtered = data.filter(t => match(t.name, t.email, q) || (t.gymName||'').toLowerCase().includes(q));
-    } else if (currentTab === 'members') {
-      filtered = data.filter(m => match(m.name, m.email, q) || (m.trainerName||'').toLowerCase().includes(q));
-    } else if (currentTab === 'payments') {
-      filtered = data.filter(p => match(p.memberName, p.trainerName, q));
-    } else if (currentTab === 'schedules') {
-      filtered = data.filter(s => match(s.memberName, s.trainerName, q) || (s.date||'').includes(q));
-    } else if (currentTab === 'workout-logs') {
-      filtered = data.filter(w => match(w.memberName, w.trainerName, q) || (w.logDate||'').includes(q));
-    } else if (currentTab === 'diet-photos') {
-      filtered = data.filter(d => (d.memberName||'').toLowerCase().includes(q) || (d.date||'').includes(q) || (d.label||'').toLowerCase().includes(q));
-    } else if (currentTab === 'body-logs') {
-      filtered = data.filter(b => (b.memberName||'').toLowerCase().includes(q) || (b.logDate||'').includes(q));
-    } else if (currentTab === 'comments') {
-      filtered = data.filter(c => (c.authorName||'').toLowerCase().includes(q) || (c.content||'').toLowerCase().includes(q) || (c.targetType||'').toLowerCase().includes(q));
-    } else {
-      filtered = data;
-    }
-
-    if (!filtered.length) {
-      el.innerHTML = '<div class="empty">데이터 없음</div>';
-      renderPagination(0, 1);
+  async function renderInquiries(force) {
+    if (!adminKey) return renderKeyForm();
+    try { await load('inquiries', force); }
+    catch (err) {
+      if (!(err instanceof AuthError)) throw err;
+      forgetKey();
+      if (view === 'inquiries') renderKeyForm('관리자 키가 맞지 않아요. 다시 입력해 주세요.');
       return;
     }
-
-    const { items, total, totalPages } = paginate(filtered);
-    el.innerHTML = buildTable(items);
-    renderPagination(total, totalPages);
+    if (view === 'inquiries') drawInbox();
   }
 
-  function buildTable(items) {
-    if (currentTab === 'users') {
-      return `<table><thead><tr>
-        <th>ID</th><th>이름</th><th>이메일</th><th>역할</th><th>가입일</th><th>상태</th>
-      </tr></thead><tbody>${items.map(u => `<tr>
-        <td style="color:var(--muted)">${u.id}</td>
-        <td><b>${u.name||'-'}</b></td>
-        <td style="color:var(--muted)">${u.email||'-'}</td>
-        <td><span class="badge ${u.role==='TRAINER'?'badge-trainer':u.role==='MEMBER'?'badge-member':'badge-null'}">${u.role||'미설정'}</span></td>
-        <td style="color:var(--muted)">${u.createdAt||'-'}</td>
-        <td><span class="badge ${u.deleted?'badge-deleted':'badge-active'}">${u.deleted?'삭제됨':'정상'}</span></td>
-      </tr>`).join('')}</tbody></table>`;
+  function renderKeyForm(message) {
+    $('view').innerHTML = `<form class="panel" id="key-form" style="padding:24px;max-width:460px;display:grid;gap:12px">
+      <label for="key"><b>관리자 키</b></label>
+      <div class="muted">서버의 ADMIN_SECRET 값이에요. 이 탭을 닫으면 지워집니다.</div>
+      <input class="field" id="key" type="password" autocomplete="off" required />
+      ${message ? `<div class="error" role="alert">${esc(message)}</div>` : ''}
+      <button class="btn primary">문의 열기</button></form>`;
+    $('key-form').onsubmit = e => {
+      e.preventDefault();
+      adminKey = $('key').value.trim();
+      sessionStorage.setItem('fitlog-key', adminKey);
+      open('inquiries');
+    };
+  }
 
-    } else if (currentTab === 'trainers') {
-      return `<table><thead><tr>
-        <th>ID</th><th>이름</th><th>이메일</th><th>헬스장</th><th>트레이너 코드</th><th>회원 수</th><th>플랜</th>
-      </tr></thead><tbody>${items.map(t => `<tr>
-        <td style="color:var(--muted)">${t.id}</td>
-        <td><b>${t.name||'-'}</b></td>
-        <td style="color:var(--muted)">${t.email||'-'}</td>
-        <td>${t.gymName||'-'}</td>
-        <td><span class="badge badge-trainer">${t.trainerCode||'-'}</span></td>
-        <td>${t.memberCount}</td>
-        <td><span class="badge ${t.plan==='PRO'?'badge-trainer':'badge-null'}">${t.plan||'-'}</span></td>
-      </tr>`).join('')}</tbody></table>`;
+  const TEMPLATES = {
+    '확인했어요': '안녕하세요, FitLog입니다.\n\n문의해 주신 내용을 확인했습니다. 빠르게 살펴보고 다시 안내드리겠습니다.\n\n감사합니다.',
+    '수정했어요': '안녕하세요, FitLog입니다.\n\n문의해 주신 문제를 수정했습니다. 앱을 최신 버전으로 업데이트한 뒤 다시 시도해 주세요.\n\n불편을 드려 죄송합니다.',
+    '의견 고마워요': '안녕하세요, FitLog입니다.\n\n소중한 의견 감사합니다. 말씀해 주신 기능은 다음 업데이트에 반영할 수 있도록 검토하겠습니다.',
+  };
 
-    } else if (currentTab === 'members') {
-      return `<table><thead><tr>
-        <th>ID</th><th>이름</th><th>이메일</th><th>트레이너</th><th>잔여 PT</th><th>전체 PT</th><th>상태</th>
-      </tr></thead><tbody>${items.map(m => `<tr>
-        <td style="color:var(--muted)">${m.id}</td>
-        <td><b>${m.name||'-'}</b></td>
-        <td style="color:var(--muted)">${m.email||'-'}</td>
-        <td>${m.trainerName||'-'}</td>
-        <td>${m.ptRemaining??'-'}</td>
-        <td>${m.ptTotal??'-'}</td>
-        <td><span class="badge ${m.status==='ACTIVE'?'badge-active':'badge-deleted'}">${m.status||'-'}</span></td>
-      </tr>`).join('')}</tbody></table>`;
+  function drawInbox() {
+    renderNav();
+    const all = cache.inquiries;
+    const rows = all.filter(q => inquiryFilter === 'ALL' || q.status === inquiryFilter);
+    if (!rows.some(q => q.id === selectedInquiry)) selectedInquiry = rows[0]?.id ?? null;
+    const current = rows.find(q => q.id === selectedInquiry);
+    const count = s => all.filter(q => q.status === s).length;
+    const option = (v, label) => `<option value="${v}" ${inquiryFilter === v ? 'selected' : ''}>${label}</option>`;
+    $('view').innerHTML = `
+      <div class="tools"><select class="field" id="inquiry-filter" aria-label="문의 상태">${option('PENDING', `미답변 ${count('PENDING')}건`)}${option('ANSWERED', `답변완료 ${count('ANSWERED')}건`)}${option('ALL', `전체 ${all.length}건`)}</select></div>
+      ${!current ? `<div class="panel state">${inquiryFilter === 'PENDING' ? '모든 문의에 답변했어요.' : '해당하는 문의가 없어요.'}</div>` : `
+      <div class="panel inbox">
+        <div class="inbox-list">${rows.map(q => `<button class="inbox-item ${q.id === selectedInquiry ? 'active' : ''}" data-pick="${q.id}">
+          <div class="top"><b class="cut">${esc(q.title)}</b>${tag(q.status)}</div>
+          <div class="muted cut">${esc(q.content)}</div>
+          <div class="muted num">${esc(q.trainerName)}, ${esc(q.createdAt)}</div></button>`).join('')}</div>
+        <div class="inbox-body">
+          <h2>${esc(current.title)}</h2>
+          <div class="muted">${esc(current.trainerName)} 트레이너, ${esc(current.createdAt)}, 문의 번호 ${current.id}</div>
+          <div class="message">${esc(current.content)}</div>
+          <label for="answer">${current.status === 'ANSWERED' ? `보낸 답변 (${esc(current.answeredAt)})` : '답변'}</label>
+          <div class="templates">${Object.keys(TEMPLATES).map(t => `<button class="btn" data-template="${t}">${t}</button>`).join('')}</div>
+          <textarea class="field" id="answer" placeholder="답변을 입력하세요">${esc(drafts[current.id] ?? current.answer ?? '')}</textarea>
+          <div class="send"><span class="muted">보내면 트레이너에게 앱 알림이 가요.</span><button class="btn primary" id="send">${current.status === 'ANSWERED' ? '답변 수정하기' : '답변 보내기'}</button></div>
+        </div>
+      </div>`}`;
+    $('inquiry-filter').onchange = e => { inquiryFilter = e.target.value; drawInbox(); };
+    if (!current) return;
+    $('answer').oninput = e => { drafts[current.id] = e.target.value; };
+    $('send').onclick = () => sendAnswer(current);
+  }
 
-    } else if (currentTab === 'payments') {
-      return `<table><thead><tr>
-        <th>ID</th><th>트레이너</th><th>회원</th><th>금액</th><th>횟수</th><th>메모</th><th>결제일</th><th>상태</th>
-      </tr></thead><tbody>${items.map(p => `<tr>
-        <td style="color:var(--muted)">${p.id}</td>
-        <td>${p.trainerName||'-'}</td>
-        <td><b>${p.memberName||'-'}</b></td>
-        <td><b style="color:var(--green)">${(p.amount||0).toLocaleString()}원</b></td>
-        <td>${p.sessions}회</td>
-        <td style="color:var(--muted)" class="td-truncate">${p.memo||'-'}</td>
-        <td style="color:var(--muted)">${p.paidAt||'-'}</td>
-        <td>${p.status||'-'}</td>
-      </tr>`).join('')}</tbody></table>`;
-
-    } else if (currentTab === 'schedules') {
-      return `<table><thead><tr>
-        <th>ID</th><th>트레이너</th><th>회원</th><th>날짜</th><th>시간</th><th>유형</th><th>상태</th><th>메모</th>
-      </tr></thead><tbody>${items.map(s => {
-        const badgeCls = s.status==='CONFIRMED'?'badge-confirmed':s.status==='OPEN'?'badge-open':s.status==='COMPLETED'?'badge-completed':'badge-cancelled';
-        return `<tr>
-        <td style="color:var(--muted)">${s.id}</td>
-        <td>${s.trainerName||'-'}</td>
-        <td><b>${s.memberName||'-'}</b></td>
-        <td style="color:var(--muted)">${s.date||'-'}</td>
-        <td style="color:var(--muted)">${s.startTime||'-'} ~ ${s.endTime||'-'}</td>
-        <td>${s.sessionType||'-'}</td>
-        <td><span class="badge ${badgeCls}">${s.status||'-'}</span></td>
-        <td style="color:var(--muted)" class="td-truncate">${s.note||'-'}</td>
-      </tr>`;
-      }).join('')}</tbody></table>`;
-
-    } else if (currentTab === 'workout-logs') {
-      return `<table><thead><tr>
-        <th>ID</th><th>트레이너</th><th>회원</th><th>날짜</th><th>유형</th><th>컨디션</th><th>메모</th><th>등록일</th>
-      </tr></thead><tbody>${items.map(w => `<tr>
-        <td style="color:var(--muted)">${w.id}</td>
-        <td>${w.trainerName||'-'}</td>
-        <td><b>${w.memberName||'-'}</b></td>
-        <td style="color:var(--muted)">${w.logDate||'-'}</td>
-        <td>${w.workoutType||'-'}</td>
-        <td>${w.conditionScore??'-'}</td>
-        <td style="color:var(--muted)" class="td-truncate">${w.memo||'-'}</td>
-        <td style="color:var(--muted)">${w.createdAt||'-'}</td>
-      </tr>`).join('')}</tbody></table>`;
-
-    } else if (currentTab === 'diet-photos') {
-      return `<table><thead><tr>
-        <th>ID</th><th>회원</th><th>날짜</th><th>식단 구분</th><th>사진 URL</th>
-      </tr></thead><tbody>${items.map(d => `<tr>
-        <td style="color:var(--muted)">${d.id}</td>
-        <td><b>${d.memberName||'-'}</b></td>
-        <td style="color:var(--muted)">${d.date||'-'}</td>
-        <td>${d.label||'-'}</td>
-        <td style="color:var(--muted)" class="td-truncate"><a href="${d.photoUrl||''}" target="_blank" style="color:var(--blue)">보기</a></td>
-      </tr>`).join('')}</tbody></table>`;
-
-    } else if (currentTab === 'body-logs') {
-      return `<table><thead><tr>
-        <th>ID</th><th>회원</th><th>날짜</th><th>체중(kg)</th><th>체지방률(%)</th><th>근육량(kg)</th><th>메모</th><th>등록일</th>
-      </tr></thead><tbody>${items.map(b => `<tr>
-        <td style="color:var(--muted)">${b.id}</td>
-        <td><b>${b.memberName||'-'}</b></td>
-        <td style="color:var(--muted)">${b.logDate||'-'}</td>
-        <td>${b.weight??'-'}</td>
-        <td>${b.bodyFat??'-'}</td>
-        <td>${b.muscleMass??'-'}</td>
-        <td style="color:var(--muted)" class="td-truncate">${b.memo||'-'}</td>
-        <td style="color:var(--muted)">${b.createdAt||'-'}</td>
-      </tr>`).join('')}</tbody></table>`;
-
-    } else if (currentTab === 'comments') {
-      return `<table><thead><tr>
-        <th>ID</th><th>작성자</th><th>역할</th><th>대상 유형</th><th>날짜</th><th>내용</th><th>등록일</th><th>상태</th>
-      </tr></thead><tbody>${items.map(c => `<tr>
-        <td style="color:var(--muted)">${c.id}</td>
-        <td><b>${c.authorName||'-'}</b></td>
-        <td><span class="badge ${c.authorRole==='TRAINER'?'badge-trainer':'badge-member'}">${c.authorRole||'-'}</span></td>
-        <td>${c.targetType||'-'}</td>
-        <td style="color:var(--muted)">${c.targetDate||'-'}</td>
-        <td class="td-truncate">${c.content||'-'}</td>
-        <td style="color:var(--muted)">${c.createdAt||'-'}</td>
-        <td><span class="badge ${c.deleted?'badge-deleted':'badge-active'}">${c.deleted?'삭제됨':'정상'}</span></td>
-      </tr>`).join('')}</tbody></table>`;
+  async function sendAnswer(q) {
+    const answer = $('answer').value.trim();
+    if (!answer) { toast('답변 내용을 입력해 주세요.'); return $('answer').focus(); }
+    const ok = await ask({ title: '답변을 보낼까요?', body: `${q.trainerName} 트레이너의 "${q.title}" 문의에 답변을 등록하고 앱 알림을 보냅니다.`, ok: '보내기' });
+    if (!ok) return;
+    const button = $('send');
+    if (button) { button.disabled = true; button.textContent = '보내는 중'; }
+    try {
+      const saved = await request(`/api/admin/inquiry/${q.id}/answer`, { method: 'PUT', headers: { 'X-Admin-Key': adminKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ answer }) });
+      Object.assign(q, { answer, status: 'ANSWERED', answeredAt: saved?.answeredAt });
+      delete drafts[q.id];
+      toast('답변을 보냈어요.');
+    } catch (err) {
+      toast(err instanceof AuthError ? '관리자 키가 맞지 않아 보내지 못했어요.' : '보내지 못했어요. 작성한 내용은 그대로 있어요.');
     }
-    return '<div class="empty">알 수 없는 탭</div>';
+    if (view === 'inquiries') drawInbox(); else renderNav();
   }
 
-  function match(a, b, q) {
-    return (a||'').toLowerCase().includes(q) || (b||'').toLowerCase().includes(q);
+  /* ── 목록 ── */
+  function filteredRows() {
+    const v = VIEWS[view];
+    const q = state.q.trim().toLowerCase();
+    const rows = (cache[view] || []).filter(r =>
+      (view !== 'users' || SEGMENTS[state.segment][1](r)) &&
+      (!q || v.cols.some(c => !c.photo && (String(r[c.key] ?? '').toLowerCase().includes(q) || (c.tag && labelOf(r[c.key]).includes(q))))) &&
+      Object.entries(state.filters).every(([k, val]) => !val || String(r[k]) === val) &&
+      (!v.date || ((!state.from || r[v.date] >= state.from) && (!state.to || (r[v.date] && r[v.date] !== '-' && r[v.date] <= state.to)))));
+    const dir = state.desc ? -1 : 1;
+    return rows.sort((a, b) => {
+      const x = a[state.sort], y = b[state.sort];
+      if (blank(x) || blank(y)) return blank(x) - blank(y) || b.id - a.id; // 빈 값은 항상 뒤로
+      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'ko', { numeric: true })) * dir || b.id - a.id;
+    });
   }
 
-  function paginate(data) {
-    const total = data.length;
-    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-    if (currentPage > totalPages) currentPage = totalPages;
-    const start = (currentPage - 1) * PAGE_SIZE;
-    return { items: data.slice(start, start + PAGE_SIZE), total, totalPages };
+  function cell(c, r) {
+    const v = r[c.key];
+    if (c.photo) return safeUrl(v) ? `<img class="thumb" loading="lazy" src="${esc(safeUrl(v))}" alt="식단 사진" />` : text('');
+    if (c.tag) return tag(v);
+    const out = c.fmt ? esc(c.fmt(v)) : text(v);
+    return c.bold ? `<b>${out}</b>` : out;
   }
 
-  function renderPagination(total, totalPages) {
-    const el = document.getElementById('pagination');
-    if (totalPages <= 1) { el.innerHTML = ''; return; }
+  function renderTableView() {
+    const v = VIEWS[view];
+    const rows = cache[view];
+    const select = key => {
+      const values = [...new Set(rows.map(r => r[key]).filter(x => !blank(x)))].map(String).sort((a, b) => a.localeCompare(b, 'ko'));
+      const label = v.cols.find(c => c.key === key).label;
+      return `<select class="field" data-filter="${key}" aria-label="${label}"><option value="">${label} 전체</option>${values.map(x => `<option value="${esc(x)}" ${state.filters[key] === x ? 'selected' : ''}>${esc(labelOf(x))}</option>`).join('')}</select>`;
+    };
+    $('view').innerHTML = `
+      ${view === 'users' ? `<div class="segments">${Object.entries(SEGMENTS).map(([k, [label, test]]) => `<button class="segment" data-segment="${k}" aria-pressed="${state.segment === k}"><span>${label}</span><b class="num">${rows.filter(test).length.toLocaleString('ko-KR')}명</b></button>`).join('')}</div>` : ''}
+      <div class="tools">
+        <input class="field" type="search" id="q" placeholder="검색" aria-label="검색" value="${esc(state.q)}" />
+        ${v.filters.map(select).join('')}
+        ${v.date ? `<input class="field" type="date" id="from" aria-label="시작일" value="${state.from}" /><span class="muted">~</span><input class="field" type="date" id="to" aria-label="종료일" value="${state.to}" />` : ''}
+      </div>
+      <div id="list"></div>`;
+    const change = fn => e => { fn(e.target); state.page = 1; drawList(); };
+    $('q').oninput = change(t => { state.q = t.value; });
+    document.querySelectorAll('[data-filter]').forEach(s => { s.onchange = change(t => { state.filters[t.dataset.filter] = t.value; }); });
+    if (v.date) { $('from').onchange = change(t => { state.from = t.value; }); $('to').onchange = change(t => { state.to = t.value; }); }
+    drawList();
+  }
 
-    let html = `<button class="page-btn" onclick="goPage(${currentPage-1})" ${currentPage===1?'disabled':''}>‹</button>`;
+  function drawList() {
+    const v = VIEWS[view];
+    const rows = filteredRows();
+    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    state.page = Math.min(Math.max(1, state.page), pages);
+    const shown = rows.slice((state.page - 1) * PAGE_SIZE, state.page * PAGE_SIZE);
+    const extra = view === 'payments' ? `, 합계 ${won(rows.reduce((s, r) => s + Number(r.amount || 0), 0))}` : '';
+    $('list').innerHTML = `
+      <div class="summary num">${rows.length.toLocaleString('ko-KR')}건${extra}</div>
+      <div class="panel table-wrap">${!shown.length ? '<div class="state">조건에 맞는 데이터가 없어요.</div>' : `<table>
+        <thead><tr>${v.cols.map(c => { const on = state.sort === c.key; return `<th class="${c.num ? 'right' : ''}" ${on ? `aria-sort="${state.desc ? 'descending' : 'ascending'}"` : ''}>${c.photo ? `<button disabled>${c.label}</button>` : `<button data-sort="${c.key}">${c.label}${on ? (state.desc ? ' ▼' : ' ▲') : ''}</button>`}</th>`; }).join('')}</tr></thead>
+        <tbody>${shown.map(r => `<tr tabindex="0" data-row="${view}:${r.id}">${v.cols.map(c => `<td class="${c.num ? 'right num' : ''}">${cell(c, r)}</td>`).join('')}</tr>`).join('')}</tbody></table>`}</div>
+      ${pages > 1 ? `<div class="pager"><button class="btn" data-page="-1" ${state.page === 1 ? 'disabled' : ''}>이전</button><span class="num">${state.page} / ${pages}</span><button class="btn" data-page="1" ${state.page === pages ? 'disabled' : ''}>다음</button></div>` : ''}`;
+  }
 
-    let start = Math.max(1, currentPage - 2);
-    let end = Math.min(totalPages, start + 4);
-    if (end - start < 4) start = Math.max(1, end - 4);
+  /* ── 상세 ── */
+  const RELATED = {
+    trainers: { members: 'trainerName', payments: 'trainerName', schedules: 'trainerName', 'workout-logs': 'trainerName' },
+    members: { payments: 'memberName', schedules: 'memberName', 'workout-logs': 'memberName', 'diet-photos': 'memberName', 'body-logs': 'memberName' },
+  };
+  const BRIEF = {
+    members: r => [r.name, `잔여 ${r.ptRemaining ?? '-'} / ${r.ptTotal ?? '-'}회`],
+    payments: r => [`${r.memberName}, ${won(r.amount)}`, r.paidAt],
+    schedules: r => [`${r.memberName}, ${labelOf(r.status)}`, `${r.date} ${r.startTime}`],
+    'workout-logs': r => [`${r.memberName}, ${blank(r.memo) ? '메모 없음' : r.memo}`, r.logDate],
+    'diet-photos': r => [r.label || '식단', r.date],
+    'body-logs': r => [`체중 ${r.weight ?? '-'}kg, 체지방 ${r.bodyFat ?? '-'}%`, r.logDate],
+  };
 
-    if (start > 1) html += `<button class="page-btn" onclick="goPage(1)">1</button>${start > 2 ? '<span class="page-info">…</span>' : ''}`;
-    for (let i = start; i <= end; i++) {
-      html += `<button class="page-btn ${i===currentPage?'active':''}" onclick="goPage(${i})">${i}</button>`;
+  function openDetail(name, rowId) {
+    const row = cache[name]?.find(r => r.id === rowId);
+    if (!row) return;
+    const v = VIEWS[name];
+    // 가입자는 역할에 맞는 트레이너/회원 기록으로 연결
+    let relatedName = name, person = row.name;
+    if (name === 'users') relatedName = { TRAINER: 'trainers', MEMBER: 'members' }[row.role];
+    const related = RELATED[relatedName];
+    const photo = safeUrl(row.photoUrl);
+    const drawer = $('drawer');
+    drawer.innerHTML = `
+      <div class="drawer-head"><div><div class="muted">${v.title} ${row.id}번</div><h2>${text(row.name ?? row.memberName ?? row.authorName)}</h2></div><button class="btn" data-close>닫기</button></div>
+      ${photo ? `<a href="${esc(photo)}" target="_blank" rel="noopener noreferrer"><img class="photo" src="${esc(photo)}" alt="식단 사진 크게 보기" /></a>` : ''}
+      <dl>${v.cols.filter(c => !c.photo).map(c => `<dt>${c.label}</dt><dd>${cell(c, row)}</dd>`).join('')}</dl>
+      ${related && person ? `<h2>연결된 기록</h2><p class="note">이름이 같은 사람이 있으면 기록이 함께 나올 수 있어요.</p>
+        ${Object.keys(related).map(k => `<div class="related"><div class="panel-head"><b>${VIEWS[k].title}</b><button class="link" data-related="${k}">불러오기</button></div><div></div></div>`).join('')}` : ''}`;
+    drawer.querySelectorAll('[data-related]').forEach(button => {
+      button.onclick = async () => {
+        const kind = button.dataset.related;
+        const target = button.closest('.related').lastElementChild;
+        button.disabled = true;
+        button.textContent = '불러오는 중';
+        try {
+          const rows = (await loadView(kind)).filter(r => r[related[kind]] === person && !(kind === 'schedules' && r.status === 'OPEN'));
+          button.textContent = `${rows.length}건`;
+          target.innerHTML = rows.slice(0, 20).map(r => { const [a, b] = BRIEF[kind](r); return `<div class="row"><div class="cut">${esc(a)}</div><span class="muted num cut">${esc(b)}</span></div>`; }).join('')
+            + (rows.length > 20 ? `<div class="row"><button class="link" data-all="${kind}">${rows.length}건 모두 보기</button></div>` : '')
+            || '<div class="row muted">기록이 없어요.</div>';
+          const all = target.querySelector('[data-all]');
+          if (all) all.onclick = async () => {
+            drawer.close();
+            await open(kind);
+            state.q = person;
+            renderTableView();
+          };
+        } catch { button.disabled = false; button.textContent = '다시 시도'; }
+      };
+    });
+    if (!drawer.open) drawer.showModal();
+    drawer.scrollTop = 0;
+  }
+
+  function saveCsv() {
+    const v = VIEWS[view];
+    if (!v.cols || !cache[view]) return;
+    // =, +, -, @ 로 시작하는 글자가 엑셀 수식으로 실행되지 않게 막는다
+    const quote = x => { let s = String(x ?? ''); if (typeof x !== 'number' && /^[=+\-@\t\r]/.test(s) && s !== '-') s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+    const lines = [v.cols.map(c => quote(c.label)), ...filteredRows().map(r => v.cols.map(c => quote(c.tag && !blank(r[c.key]) ? labelOf(r[c.key]) : r[c.key])))];
+    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map(l => l.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `fitlog-${view}-${day()}.csv` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* ── 이벤트 ── */
+  document.addEventListener('click', e => {
+    const hit = attr => e.target.closest(`[data-${attr}]`)?.getAttribute('data-' + attr);
+    let v;
+    if ((v = hit('go'))) open(v, false, hit('segment-to'));
+    else if ((v = hit('segment'))) {
+      state.segment = v; state.page = 1;
+      document.querySelectorAll('[data-segment]').forEach(b => b.setAttribute('aria-pressed', b.dataset.segment === v));
+      drawList();
     }
-    if (end < totalPages) html += `${end < totalPages-1 ? '<span class="page-info">…</span>' : ''}<button class="page-btn" onclick="goPage(${totalPages})">${totalPages}</button>`;
+    else if ((v = hit('inquiry'))) { selectedInquiry = Number(v); inquiryFilter = 'PENDING'; open('inquiries'); }
+    else if ((v = hit('pick'))) { selectedInquiry = Number(v); const top = document.querySelector('.inbox-list').scrollTop; drawInbox(); document.querySelector('.inbox-list').scrollTop = top; }
+    else if ((v = hit('template'))) {
+      const box = $('answer');
+      const apply = () => { box.value = TEMPLATES[v]; box.dispatchEvent(new Event('input')); box.focus(); };
+      if (!box.value.trim() || Object.values(TEMPLATES).includes(box.value)) apply();
+      else ask({ title: '작성한 내용을 바꿀까요?', body: '지금 입력된 답변이 선택한 문구로 바뀝니다.', ok: '바꾸기' }).then(ok => ok && apply());
+    }
+    else if ((v = hit('sort'))) { state.desc = state.sort === v ? !state.desc : true; state.sort = v; state.page = 1; drawList(); }
+    else if ((v = hit('page'))) { state.page += Number(v); drawList(); scrollTo(0, 0); }
+    else if ((v = hit('row'))) { const [name, rowId] = v.split(':'); openDetail(name, Number(rowId)); }
+    else if (e.target.closest('[data-close]') || e.target === $('drawer')) $('drawer').close();
+    else if (e.target.closest('[data-retry]')) open(view, true);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr[data-row]')) e.target.click(); });
+  window.addEventListener('popstate', () => { if (pw) open(location.hash.slice(1) || 'home'); });
+  $('refresh').onclick = () => open(view, true);
+  $('csv').onclick = saveCsv;
+  $('logout').onclick = () => signOut();
 
-    html += `<button class="page-btn" onclick="goPage(${currentPage+1})" ${currentPage===totalPages?'disabled':''}>›</button>`;
-    html += `<span class="page-info">${total}개</span>`;
-    el.innerHTML = html;
+  function start() {
+    $('login').hidden = true;
+    $('app').hidden = false;
+    open(location.hash.slice(1) || 'home');
   }
 
-  function goPage(p) {
-    currentPage = p;
-    renderTable();
-  }
+  $('login-form').onsubmit = async e => {
+    e.preventDefault();
+    pw = $('pw').value.trim();
+    $('login-btn').disabled = true;
+    $('login-btn').textContent = '확인하는 중';
+    $('login-error').hidden = true;
+    try {
+      await load('users', true); // 비밀번호는 서버가 확인한다
+      sessionStorage.setItem('fitlog-pw', pw);
+      start();
+    } catch (err) {
+      pw = '';
+      $('login-error').textContent = err instanceof AuthError ? '비밀번호가 맞지 않아요.' : '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.';
+      $('login-error').hidden = false;
+    }
+    $('login-btn').disabled = false;
+    $('login-btn').textContent = '로그인';
+  };
+
+  const message = sessionStorage.getItem('fitlog-message');
+  if (message) { sessionStorage.removeItem('fitlog-message'); $('login-error').textContent = message; $('login-error').hidden = false; }
+  if (pw) start(); else $('pw').focus();
+})();
 </script>
 </body>
 </html>
