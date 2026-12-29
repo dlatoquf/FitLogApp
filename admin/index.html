@@ -42,9 +42,9 @@
   #side .logo { padding: 22px 20px 14px; }
   #nav { flex: 1; padding: 0 10px; }
   .nav-group { padding: 14px 10px 4px; font-size: 12px; color: var(--muted); }
-  .nav-item { display: flex; justify-content: space-between; align-items: center; width: 100%; border: 0; background: none; text-align: left; padding: 9px 10px; border-radius: 8px; font-weight: 500; white-space: nowrap; }
+  .nav-item { display: flex; justify-content: space-between; align-items: center; width: 100%; border: 0; background: none; text-align: left; padding: 9px 10px; border-radius: 8px; font-size: 16px; font-weight: 700; white-space: nowrap; }
   .nav-item:hover { background: var(--soft); }
-  .nav-item.active { background: var(--brand-soft); color: var(--brand-dark); font-weight: 700; }
+  .nav-item.active { background: var(--brand-soft); color: var(--brand-dark); font-weight: 800; }
   .count { background: var(--red); color: #fff; font-size: 12px; font-weight: 700; border-radius: 10px; padding: 0 7px; }
   #side footer { padding: 14px 20px; border-top: 1px solid var(--line); }
   .link { border: 0; background: none; color: var(--brand); font-weight: 600; padding: 2px 0; text-align: left; }
@@ -79,6 +79,10 @@
   .segment span { color: var(--muted); font-size: 13px; }
   .segment[aria-pressed=true] { background: var(--brand); border-color: var(--brand); color: #fff; }
   .segment[aria-pressed=true] span { color: #fff; }
+  .segment[data-segment=pro] b, .segment[data-segment=pro] span { color: var(--red); }
+  .segment[data-segment=pro]:hover { border-color: var(--red); }
+  .segment[data-segment=pro][aria-pressed=true] { background: var(--red); border-color: var(--red); }
+  .segment[data-segment=pro][aria-pressed=true] b, .segment[data-segment=pro][aria-pressed=true] span { color: #fff; }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
   .tools input[type=search] { flex: 1 1 240px; }
   .tools select, .tools input[type=date] { width: auto; }
@@ -100,6 +104,7 @@
   .tag.green { background: var(--brand-soft); color: var(--brand-dark); }
   .tag.blue { background: var(--blue-soft); color: var(--blue); }
   .tag.red { background: var(--red-soft); color: var(--red); }
+  .tag.pro { background: var(--red); color: #fff; }
   .tag.amber { background: var(--amber-soft); color: var(--amber); }
 
   .state { padding: 48px 20px; text-align: center; color: var(--muted); }
@@ -218,6 +223,7 @@
 
   const LABELS = {
     TRAINER: ['트레이너', 'green'], MEMBER: ['회원', 'blue'],
+    PRO: ['PRO', 'pro'],
     ACTIVE: ['활성', 'green'], INACTIVE: ['비활성', ''],
     OPEN: ['빈 시간', ''], REQUESTED: ['신청', 'amber'], CONFIRMED: ['확정', 'green'], COMPLETED: ['완료', 'blue'], CANCELED: ['취소', 'red'], CANCELLED: ['취소', 'red'], NO_SHOW: ['노쇼', 'red'],
     PENDING: ['미답변', 'red'], ANSWERED: ['답변완료', 'green'],
