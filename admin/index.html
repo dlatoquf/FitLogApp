@@ -254,9 +254,16 @@
     member: ['회원', u => u.role === 'MEMBER'],
   };
 
-  // 비밀번호와 관리자 키는 이 탭에만 보관되고, 탭을 닫으면 사라진다
+  // 비밀번호는 이 탭에만, 관리자 키는 이 브라우저에만 보관한다. 둘 다 로그아웃하면 지워진다
+  // 키는 HTML에 적지 않는다. /admin/#key=값 으로 한 번 열면 저장하고 주소에서 바로 지운다
+  if (location.hash.startsWith('#key=')) {
+    let key = location.hash.slice(5);
+    try { key = decodeURIComponent(key); } catch {}
+    localStorage.setItem('fitlog-key', key.trim());
+    history.replaceState(null, '', location.pathname);
+  }
   let pw = sessionStorage.getItem('fitlog-pw') || '';
-  let adminKey = sessionStorage.getItem('fitlog-key') || '';
+  let adminKey = localStorage.getItem('fitlog-key') || '';
   let view = 'home';
   let state = {};
   let selectedInquiry = null;
@@ -346,7 +353,7 @@
 
   function signOut(message) {
     sessionStorage.removeItem('fitlog-pw');
-    sessionStorage.removeItem('fitlog-key');
+    if (!message) localStorage.removeItem('fitlog-key');
     if (message) sessionStorage.setItem('fitlog-message', message);
     location.reload();
   }
@@ -414,7 +421,7 @@
   /* ── 문의 ── */
   function forgetKey() {
     adminKey = '';
-    sessionStorage.removeItem('fitlog-key');
+    localStorage.removeItem('fitlog-key');
     delete cache.inquiries;
   }
 
@@ -433,14 +440,14 @@
   function renderKeyForm(message) {
     $('view').innerHTML = `<form class="panel" id="key-form" style="padding:24px;max-width:460px;display:grid;gap:12px">
       <label for="key"><b>관리자 키</b></label>
-      <div class="muted">서버의 ADMIN_SECRET 값이에요. 이 탭을 닫으면 지워집니다.</div>
+      <div class="muted">서버의 ADMIN_SECRET 값이에요. 이 브라우저에 저장되고 로그아웃하면 지워집니다.</div>
       <input class="field" id="key" type="password" autocomplete="off" required />
       ${message ? `<div class="error" role="alert">${esc(message)}</div>` : ''}
       <button class="btn primary">문의 열기</button></form>`;
     $('key-form').onsubmit = e => {
       e.preventDefault();
       adminKey = $('key').value.trim();
-      sessionStorage.setItem('fitlog-key', adminKey);
+      localStorage.setItem('fitlog-key', adminKey);
       open('inquiries');
     };
   }
