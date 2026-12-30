@@ -137,6 +137,13 @@
   dd { white-space: pre-wrap; }
   .photo { width: 100%; max-height: 420px; object-fit: contain; border-radius: 10px; background: var(--soft); margin-bottom: 14px; }
   .note { font-size: 13px; color: var(--muted); margin: 4px 0 10px; }
+  .exercise { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-top: 12px; }
+  .exercise ol { list-style: none; margin: 8px 0 0; padding: 0; }
+  .exercise li { display: flex; gap: 14px; padding: 5px 0; }
+  .exercise li span:first-child { min-width: 48px; }
+  .exercise .memo { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .exercise .photo { margin: 12px 0 0; }
+  .exercise video.photo { display: block; background: #000; }
   .related { border: 1px solid var(--line); border-radius: 10px; margin-top: 12px; overflow: hidden; }
   .confirm { margin: auto; border-radius: 14px; padding: 24px; width: min(440px, calc(100vw - 32px)); }
   .confirm p { margin: 8px 0 16px; }
@@ -605,6 +612,7 @@
       <div class="drawer-head"><div><div class="muted">${v.title} ${row.id}번</div><h2>${text(row.name ?? row.memberName ?? row.authorName)}</h2></div><button class="btn" data-close>닫기</button></div>
       ${photo ? `<a href="${esc(photo)}" target="_blank" rel="noopener noreferrer"><img class="photo" src="${esc(photo)}" alt="식단 사진 크게 보기" /></a>` : ''}
       <dl>${v.cols.filter(c => !c.photo).map(c => `<dt>${c.label}</dt><dd>${cell(c, row)}</dd>`).join('')}</dl>
+      ${name === 'workout-logs' ? '<h2>운동 기록</h2><div id="workout"></div>' : ''}
       ${related && person ? `<h2>연결된 기록</h2><p class="note">이름이 같은 사람이 있으면 기록이 함께 나올 수 있어요.</p>
         ${Object.keys(related).map(k => `<div class="related"><div class="panel-head"><b>${VIEWS[k].title}</b><button class="link" data-related="${k}">불러오기</button></div><div></div></div>`).join('')}` : ''}`;
     drawer.querySelectorAll('[data-related]').forEach(button => {
@@ -631,6 +639,43 @@
     });
     if (!drawer.open) drawer.showModal();
     drawer.scrollTop = 0;
+    if (name === 'workout-logs') showWorkout(row.id);
+  }
+
+  // 운동일지 상세: 종목별 세트와 사진/영상
+  const mediaOf = m => {
+    const url = safeUrl(m.url);
+    if (!url) return '';
+    if (m.mediaType !== 'VIDEO') return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><img class="photo" loading="lazy" src="${esc(url)}" alt="운동 사진 크게 보기" /></a>`;
+    // Cloudinary에 올라간 아이폰 영상(.mov)은 mp4로 받아야 윈도우에서도 재생된다
+    const src = url.startsWith('https://res.cloudinary.com/') ? url.replace(/\.mov$/i, '.mp4') : url;
+    return `<video class="photo" controls playsinline preload="metadata" src="${esc(src)}"></video><a class="link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">영상이 안 나오면 새 탭에서 열기</a>`;
+  };
+
+  async function showWorkout(workoutId) {
+    const box = $('workout');
+    box.innerHTML = '<div class="muted">불러오는 중</div>';
+    let log;
+    try { log = await request(`/api/admin/workout-logs/${workoutId}?pw=${encodeURIComponent(pw)}`); }
+    catch {
+      box.innerHTML = '<div class="muted">운동 기록을 불러오지 못했어요.</div><button class="btn">다시 시도</button>';
+      box.querySelector('button').onclick = () => showWorkout(workoutId);
+      return;
+    }
+    const names = [...new Set([...log.sets, ...log.media].map(x => x.exerciseName))].filter(x => !blank(x));
+    const shared = log.media.filter(m => blank(m.exerciseName));
+    const note = (label, value) => blank(value) ? '' : `<div class="exercise"><b>${label}</b><div class="memo">${esc(value)}</div></div>`;
+    box.innerHTML = names.map(exercise => {
+      const sets = log.sets.filter(s => s.exerciseName === exercise);
+      const memos = [...new Set(sets.map(s => s.memo).filter(x => !blank(x)))];
+      return `<div class="exercise"><b>${esc(exercise)}</b> <span class="muted num">${sets.length}세트</span>
+        <ol>${sets.map((s, i) => `<li class="num"><span class="muted">${i + 1}세트</span><span>${blank(s.weight) ? '-' : Number(s.weight)}kg × ${s.reps ?? '-'}회</span>${blank(s.rpe) ? '' : `<span class="muted">RPE ${s.rpe}</span>`}</li>`).join('')}</ol>
+        ${memos.map(m => `<div class="memo muted">${esc(m)}</div>`).join('')}
+        ${log.media.filter(m => m.exerciseName === exercise).map(mediaOf).join('')}</div>`;
+    }).join('')
+      + (shared.length ? `<div class="exercise"><b>일지에 올린 사진·영상</b>${shared.map(mediaOf).join('')}</div>` : '')
+      + note('통증 부위', log.painPoints) + note('피드백', log.feedback)
+      || '<div class="muted">기록된 운동이 없어요.</div>';
   }
 
   function saveCsv() {

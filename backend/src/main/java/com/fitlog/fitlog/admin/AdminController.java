@@ -17,7 +17,10 @@ import com.fitlog.fitlog.schedule.repository.ScheduleRepository;
 import com.fitlog.fitlog.trainer.entity.Trainer;
 import com.fitlog.fitlog.trainer.repository.TrainerRepository;
 import com.fitlog.fitlog.workout.entity.WorkoutLog;
+import com.fitlog.fitlog.workout.entity.WorkoutMedia;
+import com.fitlog.fitlog.workout.entity.WorkoutSet;
 import com.fitlog.fitlog.workout.repository.WorkoutLogRepository;
+import com.fitlog.fitlog.workout.repository.WorkoutMediaRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -35,6 +38,7 @@ public class AdminController {
     private final MemberRepository memberRepository;
     private final PtContractRepository ptContractRepository;
     private final WorkoutLogRepository workoutLogRepository;
+    private final WorkoutMediaRepository workoutMediaRepository;
     private final DietPhotoRepository dietPhotoRepository;
     private final BodyLogRepository bodyLogRepository;
     private final ScheduleRepository scheduleRepository;
@@ -45,6 +49,7 @@ public class AdminController {
                            MemberRepository memberRepository,
                            PtContractRepository ptContractRepository,
                            WorkoutLogRepository workoutLogRepository,
+                           WorkoutMediaRepository workoutMediaRepository,
                            DietPhotoRepository dietPhotoRepository,
                            BodyLogRepository bodyLogRepository,
                            ScheduleRepository scheduleRepository,
@@ -54,6 +59,7 @@ public class AdminController {
         this.memberRepository = memberRepository;
         this.ptContractRepository = ptContractRepository;
         this.workoutLogRepository = workoutLogRepository;
+        this.workoutMediaRepository = workoutMediaRepository;
         this.dietPhotoRepository = dietPhotoRepository;
         this.bodyLogRepository = bodyLogRepository;
         this.scheduleRepository = scheduleRepository;
@@ -180,6 +186,47 @@ public class AdminController {
             result.add(item);
         }
         result.sort(Comparator.comparingLong(m -> -((Long) m.get("id"))));
+        return ResponseEntity.ok(result);
+    }
+
+    // 운동일지 한 건의 종목별 세트와 사진/영상
+    @Transactional(readOnly = true)
+    @GetMapping("/workout-logs/{id}")
+    public ResponseEntity<?> getWorkoutLogDetail(@PathVariable Long id, @RequestParam String pw) {
+        if (!auth(pw)) return ResponseEntity.status(401).body(Map.of("error", "인증 실패"));
+        WorkoutLog log = workoutLogRepository.findById(id).orElse(null);
+        if (log == null) return ResponseEntity.status(404).body(Map.of("message", "운동일지를 찾을 수 없습니다."));
+
+        List<WorkoutSet> logSets = new ArrayList<>(log.getSets());
+        logSets.sort(Comparator.comparing(WorkoutSet::getSetId));
+        List<Map<String, Object>> sets = new ArrayList<>();
+        for (WorkoutSet s : logSets) {
+            Map<String, Object> item = new HashMap<>();
+            item.put("exerciseName", s.getExerciseName());
+            item.put("weight", s.getWeight());
+            item.put("reps", s.getReps());
+            item.put("rpe", s.getRpe());
+            item.put("memo", s.getMemo());
+            sets.add(item);
+        }
+
+        List<WorkoutMedia> logMedia = new ArrayList<>(workoutMediaRepository.findByWorkoutLogWorkoutId(id));
+        logMedia.sort(Comparator.comparing(WorkoutMedia::getId));
+        List<Map<String, Object>> media = new ArrayList<>();
+        for (WorkoutMedia m : logMedia) {
+            Map<String, Object> item = new HashMap<>();
+            item.put("exerciseName", m.getExerciseName());
+            item.put("mediaType", m.getMediaType());
+            item.put("url", m.getUrl());
+            media.add(item);
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("id", log.getWorkoutId());
+        result.put("painPoints", log.getPainPoints());
+        result.put("feedback", log.getFeedback());
+        result.put("sets", sets);
+        result.put("media", media);
         return ResponseEntity.ok(result);
     }
 
