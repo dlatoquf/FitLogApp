@@ -30,6 +30,12 @@ public class WorkoutLog {
     @JoinColumn(name = "trainer_id")
     private Trainer trainer;
 
+    // 확정 수업 없이 일지 등록으로 PT를 차감한 경우 true
+    @Column(name = "pt_deducted")
+    private Boolean ptDeducted;
+
+    public void setPtDeducted(Boolean ptDeducted) { this.ptDeducted = ptDeducted; }
+
     @Column(name = "log_date", nullable = false)
     private LocalDate logDate;
 

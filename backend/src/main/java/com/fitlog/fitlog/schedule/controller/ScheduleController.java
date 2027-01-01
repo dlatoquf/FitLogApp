@@ -32,6 +32,7 @@ public class ScheduleController {
     private final TrainerRepository trainerRepository;
     private final JwtService jwtService;
     private final ScheduleRepository scheduleRepository;
+    private final com.fitlog.fitlog.workout.repository.WorkoutLogRepository workoutLogRepository;
     private final MemberRepository memberRepository;
     private final ManualMemberRepository manualMemberRepository;
     private final NotificationService notificationService;
@@ -43,7 +44,9 @@ public class ScheduleController {
                               ScheduleRepository scheduleRepository,
                               MemberRepository memberRepository,
                               ManualMemberRepository manualMemberRepository,
-                              NotificationService notificationService) {
+                              NotificationService notificationService,
+                              com.fitlog.fitlog.workout.repository.WorkoutLogRepository workoutLogRepository) {
+        this.workoutLogRepository = workoutLogRepository;
         this.scheduleService = scheduleService;
         this.memoRepository = memoRepository;
         this.trainerRepository = trainerRepository;
@@ -52,6 +55,41 @@ public class ScheduleController {
         this.memberRepository = memberRepository;
         this.manualMemberRepository = manualMemberRepository;
         this.notificationService = notificationService;
+    }
+
+    // ─── 트레이너: 회원 PT 차감 내역 (완료 / 노쇼) ───────────────────────────
+    @GetMapping("/pt-history")
+    public ResponseEntity<List<Map<String, Object>>> getPtHistory(
+            @RequestHeader("Authorization") String auth,
+            @RequestParam(required = false) Long memberId,
+            @RequestParam(required = false) Long manualMemberId) {
+        Long userId = jwtService.getUserIdFromToken(auth.replace("Bearer ", ""));
+        Trainer trainer = trainerRepository.findByUserId(userId)
+                .orElseThrow(() -> new RuntimeException("트레이너 없음"));
+
+        // 본인 트레이너의 수업만 조회
+        List<Map<String, Object>> result = scheduleRepository
+                .findPtHistory(trainer, memberId, manualMemberId)
+                .stream()
+                .filter(s -> !s.getSessionType().startsWith("PERSONAL"))
+                .map(s -> Map.<String, Object>of(
+                        "id", s.getId(),
+                        "date", s.getDate().toString(),
+                        "time", s.getStartTime() != null ? s.getStartTime().toString().substring(0, 5) : "",
+                        "status", s.getStatusStr(),
+                        "sessionType", s.getSessionType()))
+                .collect(java.util.stream.Collectors.toList());
+
+        // 일정 없이 일지 등록으로 차감한 건
+        workoutLogRepository.findPtDeductedLogs(trainer, memberId, manualMemberId)
+                .forEach(w -> result.add(Map.of(
+                        "id", -w.getWorkoutId(),
+                        "date", w.getLogDate().toString(),
+                        "time", "",
+                        "status", "LOG",
+                        "sessionType", "PT")));
+        result.sort((a, b) -> ((String) b.get("date")).compareTo((String) a.get("date")));
+        return ResponseEntity.ok(result);
     }
 
     // ─── 회원: 다음 주 확정 수업 조회 ────────────────────────────────────────

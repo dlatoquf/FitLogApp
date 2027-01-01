@@ -154,6 +154,21 @@ public class WorkoutLogController {
             }
         }
 
+        // 확정 수업 없이 등록해도 PT 1회 차감 (그날 이미 완료/노쇼 처리한 수업이 있으면 제외)
+        if (!scheduleFound && member.getPtRemaining() != null && member.getPtRemaining() > 0) {
+            boolean alreadyProcessed = scheduleRepository.findPtHistory(trainer, member.getId(), null)
+                    .stream()
+                    .anyMatch(s -> log.getLogDate().equals(s.getDate()) && !s.getSessionType().startsWith("PERSONAL"));
+            if (!alreadyProcessed) {
+                int newRemaining = member.getPtRemaining() - 1;
+                member.setPtRemaining(newRemaining);
+                if (newRemaining == 0) member.setPtEndedAt(java.time.LocalDate.now());
+                memberRepository.save(member);
+                log.setPtDeducted(true);
+                workoutLogRepository.save(log);
+            }
+        }
+
         String notiContent = trainerUser.getName() + " 트레이너가 " + log.getLogDate() + " PT 운동 로그를 등록했어요.";
 
 
@@ -253,6 +268,23 @@ public class WorkoutLogController {
         log.setSets(sets);
         workoutLogRepository.save(log);
         saveMediaFiles(body, log);
+
+        // 확정 수업 없이 등록해도 PT 1회 차감 (OT, 이미 완료/노쇼 처리한 날은 제외)
+        boolean hasConfirmed = scheduleRepository.findByTrainerAndDateAndStatus(trainer, log.getLogDate(), "CONFIRMED")
+                .stream()
+                .anyMatch(s -> s.getManualMember() != null && s.getManualMember().getId().equals(mm.getId()));
+        boolean alreadyProcessed = scheduleRepository.findPtHistory(trainer, null, mm.getId())
+                .stream()
+                .anyMatch(s -> log.getLogDate().equals(s.getDate()) && !s.getSessionType().startsWith("PERSONAL"));
+        if (!hasConfirmed && !alreadyProcessed && !"OT".equalsIgnoreCase(workoutType)
+                && mm.getPtRemaining() != null && mm.getPtRemaining() > 0) {
+            int newRemaining = mm.getPtRemaining() - 1;
+            mm.setPtRemaining(newRemaining);
+            if (newRemaining == 0) mm.setPtEndedAt(java.time.LocalDate.now());
+            manualMemberRepository.save(mm);
+            log.setPtDeducted(true);
+            workoutLogRepository.save(log);
+        }
 
         // 해당 날짜 CONFIRMED 스케줄 → COMPLETED 처리 + PT -1
         scheduleRepository.findByTrainerAndDateAndStatus(trainer, log.getLogDate(), "CONFIRMED")

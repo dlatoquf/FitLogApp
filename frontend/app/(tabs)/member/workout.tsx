@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import LogDateField from "../../../components/LogDateField";
 import CommentSection from "../../../components/CommentSection";
 import OuwanCard from "../../../components/OuwanCard";
 import { useFocusEffect } from "@react-navigation/native";
@@ -153,6 +154,8 @@ export default function WorkoutScreen() {
   const [ouwanVisible, setOuwanVisible] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editingWorkoutId, setEditingWorkoutId] = useState<number | null>(null);
+  // 작성/수정 중인 일지 날짜 (null이면 달력에서 선택한 날짜)
+  const [formDate, setFormDate] = useState<string | null>(null);
   const [exercises, setExercises] = useState<
     {
       name: string;
@@ -778,6 +781,7 @@ export default function WorkoutScreen() {
     const doClose = () => {
       setShowAddModal(false);
       setEditingWorkoutId(null);
+      setFormDate(null);
       if (clear) {
         setExercises([{ name: "", sets: [{ weight: "", reps: "" }], memo: "", isCardio: false }]);
         setSuggestions({});
@@ -835,6 +839,7 @@ export default function WorkoutScreen() {
             try {
               const parsed = JSON.parse(draft);
               if (parsed.exercises) setExercises(parsed.exercises);
+              if (parsed.formDate) setFormDate(parsed.formDate);
               if (parsed.personalBodyParts) setPersonalBodyParts(parsed.personalBodyParts);
               if (parsed.personalCondition !== undefined) setPersonalCondition(parsed.personalCondition);
             } catch {}
@@ -849,6 +854,7 @@ export default function WorkoutScreen() {
 
   const startEditPersonalLog = (log: any) => {
     setEditingWorkoutId(log.workoutId ?? log.workout_id ?? log.id ?? null);
+    setFormDate(String(log.date ?? log.logDate ?? log.log_date ?? "").slice(0, 10) || null);
     setExercises(
       (log.exercises ?? []).map((ex: any) => {
         const rawMemo: string = ex.memo ?? "";
@@ -897,7 +903,7 @@ export default function WorkoutScreen() {
         : `${API_URL}/api/fitlog/personal`;
 
       const payload = {
-        date: selectedDate,
+        date: formDate ?? selectedDate,
         conditionScore: personalCondition ?? undefined,
         painPoints:
           personalBodyParts.length > 0
@@ -946,7 +952,13 @@ export default function WorkoutScreen() {
       }
 
       resetPersonalForm(true);
-      await fetchLogs(null, monthOffset);
+      // 저장한 날짜로 달력 이동
+      const saved = new Date(`${payload.date}T00:00:00`);
+      const nowD = new Date();
+      const savedOffset = (saved.getFullYear() - nowD.getFullYear()) * 12 + (saved.getMonth() - nowD.getMonth());
+      setSelectedDate(payload.date);
+      setMonthOffset(savedOffset);
+      await fetchLogs(null, savedOffset);
       Alert.alert(
         "완료",
         editingWorkoutId
@@ -1938,7 +1950,9 @@ export default function WorkoutScreen() {
                 {editingWorkoutId ? "개인운동 수정" : "개인운동 등록"}
               </Text>
               <View style={{ flex: 1 }} />
-              <Text style={{ fontSize: 12, color: Colors.textMuted, paddingRight: 12 }}>{selectedDate}</Text>
+              <View style={{ paddingRight: 12 }}>
+                <LogDateField value={formDate ?? selectedDate} onChange={setFormDate} />
+              </View>
             </View>
 
             <ScrollView
@@ -2662,6 +2676,7 @@ export default function WorkoutScreen() {
                       const draftKey = `personal_draft_${selectedDate}`;
                       const draft = {
                         exercises,
+                        formDate: formDate ?? selectedDate,
                         personalBodyParts,
                         personalCondition,
                       };

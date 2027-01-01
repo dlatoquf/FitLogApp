@@ -62,4 +62,11 @@ public interface WorkoutLogRepository extends JpaRepository<WorkoutLog, Long> {
     @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE WorkoutLog w SET w.member = :member, w.manualMember = null WHERE w.manualMember = :mm")
     void transferManualMemberLogs(@Param("mm") ManualMember mm, @Param("member") Member member);
+
+    // 일지 등록으로 PT를 차감한 날짜
+    @org.springframework.data.jpa.repository.Query("SELECT w FROM WorkoutLog w LEFT JOIN w.member pm LEFT JOIN w.manualMember pmm WHERE w.trainer = :trainer AND (pm.id = :memberId OR pmm.id = :manualMemberId) AND w.ptDeducted = true")
+    java.util.List<WorkoutLog> findPtDeductedLogs(
+            @org.springframework.data.repository.query.Param("trainer") com.fitlog.fitlog.trainer.entity.Trainer trainer,
+            @org.springframework.data.repository.query.Param("memberId") Long memberId,
+            @org.springframework.data.repository.query.Param("manualMemberId") Long manualMemberId);
 }

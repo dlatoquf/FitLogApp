@@ -41,6 +41,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import Purchases from "react-native-purchases";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import LogDateField from "../../../components/LogDateField";
 import CommentSection from "../../../components/CommentSection";
 import OuwanCard from "../../../components/OuwanCard";
 import { Colors } from "../../../constants/Colors";
@@ -1518,6 +1519,8 @@ export default function MemberDetailScreen() {
     Animated.timing(fitLogSlideAnim, { toValue: FULL_W, duration: 240, useNativeDriver: true }).start(() => resetFitLogForm());
   };
   const [editingFitLogId, setEditingFitLogId] = useState<number | null>(null);
+  // 작성/수정 중인 일지 날짜 (null이면 달력에서 선택한 날짜)
+  const [formDate, setFormDate] = useState<string | null>(null);
   const [savingFitLog, setSavingFitLog] = useState(false);
   const [trainerPlan, setTrainerPlan] = useState<"FREE" | "PRO">("FREE");
   const [trainerInviteCode, setTrainerInviteCode] = useState("");
@@ -1599,6 +1602,27 @@ export default function MemberDetailScreen() {
 
   const [showPTEdit, setShowPTEdit] = useState(false);
   const [showPtDirectEdit, setShowPtDirectEdit] = useState(false);
+  // PT 차감 내역 팝업 (null: 불러오는 중)
+  const [showPtHistory, setShowPtHistory] = useState(false);
+  const [ptHistory, setPtHistory] = useState<
+    { id: number; date: string; time: string; status: string; sessionType: string }[] | null
+  >(null);
+  const openPtHistory = async () => {
+    setPtHistory(null);
+    setShowPtHistory(true);
+    try {
+      const jwt = await AsyncStorage.getItem("jwt");
+      const query = isManual ? `manualMemberId=${memberId}` : `memberId=${memberId}`;
+      const res = await fetch(`${API_URL}/api/schedule/pt-history?${query}`, {
+        headers: { Authorization: `Bearer ${jwt}` },
+      });
+      if (!res.ok) throw new Error("조회 실패");
+      setPtHistory(await res.json());
+    } catch {
+      setShowPtHistory(false);
+      Alert.alert("오류", "PT 내역을 불러오지 못했어요.");
+    }
+  };
   const [ptDirectForm, setPtDirectForm] = useState({
     remaining: "",
     total: "",
@@ -2687,6 +2711,7 @@ export default function MemberDetailScreen() {
       setPtWorkoutFeedback("");
       setPtMissions([""]);
       setEditingFitLogId(null);
+      setFormDate(null);
       setShowFitLogForm(false);
     };
     if (force || editingFitLogId !== null) { doReset(); return; }
@@ -2707,6 +2732,7 @@ export default function MemberDetailScreen() {
 
   const startEditFitLog = (log: any) => {
     setEditingFitLogId(log.id ?? log.workoutId ?? null);
+    setFormDate(String(log.date ?? log.logDate ?? "").slice(0, 10) || null);
     setExercises(
       (log.exercises ?? []).map((ex: any) => ({
         name: ex.name ?? "",
@@ -2890,12 +2916,13 @@ export default function MemberDetailScreen() {
     }
     try {
       const jwt = await AsyncStorage.getItem("jwt");
-      const dateKey = toDateKey(selectedDate);
+      const dateKey = formDate ?? toDateKey(selectedDate);
+      const target = parseDateStr(dateKey);
       const weekStart = toDateKey(
         new Date(
-          selectedDate.getFullYear(),
-          selectedDate.getMonth(),
-          selectedDate.getDate() - ((selectedDate.getDay() + 6) % 7),
+          target.getFullYear(),
+          target.getMonth(),
+          target.getDate() - ((target.getDay() + 6) % 7),
         ),
       );
       const res = await fetch(
@@ -2909,13 +2936,13 @@ export default function MemberDetailScreen() {
         const hasSchedule = slots.some(
           (s) =>
             s.date === dateKey &&
-            s.status === "CONFIRMED" &&
+            ["CONFIRMED", "COMPLETED", "NO_SHOW"].includes(s.status) &&
             s.memberId === memberId,
         );
         if (!hasSchedule) {
           Alert.alert(
             "스케줄 없음",
-            `${dateKey}에 이 회원의 확정된 수업이 없어요.\n그래도 등록할까요?`,
+            `${dateKey}에 이 회원의 확정된 수업이 없어요.\n등록하면 PT 1회가 차감돼요.`,
             [
               { text: "취소", style: "cancel" },
               { text: "등록", onPress: saveFitLog },
@@ -3032,7 +3059,7 @@ export default function MemberDetailScreen() {
         : [];
 
       const body: any = {
-        date: toDateKey(selectedDate),
+        date: formDate ?? toDateKey(selectedDate),
         conditionScore: ptCondition ?? undefined,
         memo: ptLogMemo.trim() || undefined,
         painPoints: ptBodyParts.length > 0 ? ptBodyParts.join(", ") : undefined,
@@ -3157,9 +3184,11 @@ export default function MemberDetailScreen() {
       // 캐시 무효화 후 재조회 (selectedDate가 포함된 주로 맞춤)
       setFitLogCache({});
       setFitLogHistoryLoaded(false);
-      setWeekOffset(calcWeekOffset(selectedDate));
+      const savedDate = parseDateStr(body.date);
+      setSelectedDate(savedDate);
+      setWeekOffset(calcWeekOffset(savedDate));
       await fetchMember();
-      fetchFitLogs(true);
+      fetchFitLogs(true, calcWeekOffset(savedDate));
       fetchFitLogHistory(true);
     } catch (e: any) {
       Alert.alert("오류", e.message);
@@ -4844,8 +4873,10 @@ export default function MemberDetailScreen() {
           </View>
         )}
 
-        {/* PT 잔여 카드 */}
-        <View
+        {/* PT 잔여 카드 (누르면 차감 내역) */}
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={openPtHistory}
           style={{
             backgroundColor: Colors.bgSub,
             borderRadius: 12,
@@ -4932,7 +4963,7 @@ export default function MemberDetailScreen() {
               )}
             </>
           )}
-        </View>
+        </TouchableOpacity>
 
         {/* 탭 — 미연동 회원은 운동로그 + 바디로그만, 연동 회원은 3탭 전체 */}
 
@@ -5272,6 +5303,8 @@ export default function MemberDetailScreen() {
                                 const parsed = JSON.parse(draft);
                                 if (parsed.exercises)
                                   setExercises(parsed.exercises);
+                                if (parsed.formDate)
+                                  setFormDate(parsed.formDate);
                                 if (parsed.ptBodyParts)
                                   setPtBodyParts(parsed.ptBodyParts);
                                 if (parsed.ptCondition !== undefined)
@@ -5903,12 +5936,13 @@ export default function MemberDetailScreen() {
                                         const delUrl = isManual
                                           ? `${API_URL}${ENDPOINTS.bodylog.deleteManual(log.id!)}`
                                           : `${API_URL}/api/bodylog/${log.id}`;
-                                        await fetch(delUrl, {
+                                        const res = await fetch(delUrl, {
                                           method: "DELETE",
                                           headers: {
                                             Authorization: `Bearer ${jwt}`,
                                           },
                                         });
+                                        if (!res.ok) throw new Error("삭제 실패");
                                         await fetchBodyLogs();
                                       } catch {
                                         Alert.alert(
@@ -6087,9 +6121,7 @@ export default function MemberDetailScreen() {
                     : "PT 수업 등록"}
               </Text>
             </View>
-            <Text style={{ fontSize: 12, color: Colors.textMuted }}>
-              {toDateKey(selectedDate)}
-            </Text>
+            <LogDateField value={formDate ?? toDateKey(selectedDate)} onChange={setFormDate} />
           </View>
           {/* 폼 내용 */}
           <KeyboardAwareScrollView
@@ -7180,6 +7212,7 @@ export default function MemberDetailScreen() {
                   const draftKey = `fitlog_draft_${memberId}`;
                   const draft = {
                     exercises,
+                    formDate: formDate ?? toDateKey(selectedDate),
                     ptBodyParts,
                     ptCondition,
                     ptLogMemo,
@@ -7430,6 +7463,61 @@ export default function MemberDetailScreen() {
           </View>
         </Animated.View>
       )}
+
+      {/* PT 차감 내역 모달 */}
+      <Modal
+        visible={showPtHistory}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPtHistory(false)}
+      >
+        <View style={{ flex: 1, justifyContent: "center", padding: 24 }}>
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={() => setShowPtHistory(false)}
+            style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "rgba(0,0,0,0.4)" }}
+          />
+          <View style={{ backgroundColor: "#fff", borderRadius: 20, padding: 20, maxHeight: "70%" }}>
+            <Text style={{ fontSize: 17, fontWeight: "800", color: Colors.text }}>PT 차감 내역</Text>
+            <Text style={{ fontSize: 12, color: Colors.textMuted, marginTop: 4, marginBottom: 12 }}>
+              {ptHistory ? `총 ${ptHistory.length}건 차감` : "불러오는 중..."}
+            </Text>
+            <ScrollView>
+              {ptHistory?.length === 0 && (
+                <Text style={{ textAlign: "center", color: Colors.textMuted, paddingVertical: 24 }}>
+                  차감된 수업이 없어요.
+                </Text>
+              )}
+              {ptHistory?.map((h) => {
+                const noShow = h.status === "NO_SHOW";
+                const day = "일월화수목금토"[new Date(`${h.date}T00:00:00`).getDay()];
+                return (
+                  <View
+                    key={h.id}
+                    style={{ flexDirection: "row", alignItems: "center", paddingVertical: 11, borderTopWidth: 1, borderTopColor: Colors.border }}
+                  >
+                    <Text style={{ flex: 1, fontSize: 14, fontWeight: "600", color: Colors.text }}>
+                      {h.date.replace(/-/g, ".")} ({day}) {h.time}
+                    </Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: noShow ? "#e03030" : Colors.green }}>
+                      {h.sessionType} {noShow ? "노쇼" : h.status === "LOG" ? "일지 등록" : "완료"}
+                    </Text>
+                  </View>
+                );
+              })}
+            </ScrollView>
+            <Text style={{ fontSize: 11, color: Colors.textMuted, marginTop: 10 }}>
+              잔여 횟수를 직접 수정한 건은 표시되지 않아요.
+            </Text>
+            <TouchableOpacity
+              onPress={() => setShowPtHistory(false)}
+              style={{ marginTop: 12, paddingVertical: 12, borderRadius: 12, backgroundColor: Colors.green, alignItems: "center" }}
+            >
+              <Text style={{ color: "#fff", fontWeight: "800" }}>닫기</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* PT 직접 수정 모달 */}
       <Modal

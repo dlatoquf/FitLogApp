@@ -205,6 +205,12 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
     // 계정 삭제용 - 트레이너의 전체 스케줄
     List<Schedule> findByTrainer(Trainer trainer);
 
+    // PT 차감 내역 (완료 / 노쇼)
+    @Query("SELECT s FROM Schedule s LEFT JOIN s.member pm LEFT JOIN s.manualMember pmm WHERE s.trainer = :trainer AND (pm.id = :memberId OR pmm.id = :manualMemberId) AND s.status IN ('COMPLETED', 'NO_SHOW') ORDER BY s.date DESC, s.startTime DESC")
+    List<Schedule> findPtHistory(@Param("trainer") Trainer trainer,
+                                 @Param("memberId") Long memberId,
+                                 @Param("manualMemberId") Long manualMemberId);
+
     // 계정 삭제용 - 과거 스케줄 슬롯에서 회원 참조 해제 + 상태 OPEN 리셋
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE Schedule s SET s.member = null, s.status = 'OPEN' WHERE s.member = :member AND s.date < :today")

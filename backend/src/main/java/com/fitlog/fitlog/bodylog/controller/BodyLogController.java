@@ -369,18 +369,29 @@ public class BodyLogController {
         return ResponseEntity.ok(Map.of("saved", toMap(log), "logs", allLogs));
     }
 
-    // DELETE /api/bodylog/{logId} - 회원 본인 바디로그 삭제
+    // DELETE /api/bodylog/{logId} - 회원 본인 또는 담당 트레이너가 바디로그 삭제
     @DeleteMapping("/{logId}")
     public ResponseEntity<Map<String, Object>> deleteMyBodyLog(
             @RequestHeader("Authorization") String authorization,
             @PathVariable Long logId) {
         String token = authorization.replace("Bearer ", "");
         Long userId = jwtService.getUserIdFromToken(token);
-        Member member = memberRepository.findByUserId(userId)
-                .orElseThrow(() -> new RuntimeException("회원 정보를 찾을 수 없습니다."));
 
         BodyLog log = bodyLogRepository.findById(logId)
                 .orElseThrow(() -> new RuntimeException("바디로그를 찾을 수 없습니다."));
+        Member member = memberRepository.findById(log.getMember().getId())
+                .orElseThrow(() -> new RuntimeException("회원 정보를 찾을 수 없습니다."));
+
+        boolean isOwner = memberRepository.findByUserId(userId)
+                .map(m -> m.getId().equals(member.getId()))
+                .orElse(false);
+        boolean isTrainer = member.getTrainer() != null
+                && trainerRepository.findTrainerIdByUserId(userId)
+                        .map(id -> id.equals(member.getTrainer().getId()))
+                        .orElse(false);
+        if (!isOwner && !isTrainer) {
+            return ResponseEntity.status(403).body(Map.of("error", "삭제 권한이 없습니다."));
+        }
         bodyLogRepository.delete(log);
 
         List<Map<String, Object>> remaining = bodyLogRepository

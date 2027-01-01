@@ -5,7 +5,7 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -346,20 +346,25 @@ export default function TrainerHomeScreen() {
   } | null>(null);
   const [loadingRevenue, setLoadingRevenue] = useState(false);
   const [revMenuOpen, setRevMenuOpen] = useState(false);
+  // 월 선택 목록에 표시할 월별 매출 (offset → 금액)
+  const [revByMonth, setRevByMonth] = useState<Record<number, number>>({});
 
   // ── 월 레이블 / 키 헬퍼 ────────────────────────────────────────────────────
   const getMonthLabel = (offset: number): string => {
     const d = new Date();
+    d.setDate(1);
     d.setMonth(d.getMonth() + offset);
     return `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
   };
   const getShortMonthLabel = (offset: number): string => {
     const d = new Date();
+    d.setDate(1);
     d.setMonth(d.getMonth() + offset);
     return `${d.getMonth() + 1}월`;
   };
   const getMonthKey = (offset: number): string => {
     const d = new Date();
+    d.setDate(1);
     d.setMonth(d.getMonth() + offset);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
   };
@@ -389,6 +394,26 @@ export default function TrainerHomeScreen() {
       setLoadingRevenue(false);
     }
   };
+
+  // 목록을 열 때마다 최근 12개월 매출 조회
+  useEffect(() => {
+    if (!revMenuOpen) return;
+    (async () => {
+      const jwt = await AsyncStorage.getItem("jwt");
+      await Promise.all(
+        Array.from({ length: 11 }, (_, k) => -(k + 1)).map(async (off) => {
+          try {
+            const res = await fetch(`${API_URL}/api/trainer/revenue?month=${getMonthKey(off)}`, {
+              headers: { Authorization: `Bearer ${jwt}` },
+            });
+            if (!res.ok) return;
+            const d = await res.json();
+            setRevByMonth((prev) => ({ ...prev, [off]: d.monthRevenue ?? 0 }));
+          } catch {}
+        }),
+      );
+    })();
+  }, [revMenuOpen]);
 
   // ── PDF 생성 & 공유 ──────────────────────────────────────────────────────
   const generatePdf = async () => {
@@ -1673,7 +1698,12 @@ export default function TrainerHomeScreen() {
                               <Text style={{ fontSize: 14, fontWeight: sel ? "800" : "500", color: sel ? Colors.green : Colors.text }}>
                                 {getMonthLabel(off)}{off === 0 ? " (이번 달)" : ""}
                               </Text>
-                              {sel && <Text style={{ color: Colors.green, fontWeight: "800" }}>✓</Text>}
+                              <Text style={{ fontSize: 14, fontWeight: sel ? "800" : "600", color: sel ? Colors.green : Colors.textSub }}>
+                                {(() => {
+                                  const amount = off === 0 ? (data?.monthRevenue ?? 0) : revByMonth[off];
+                                  return amount === undefined ? "…" : `${Number(amount).toLocaleString()}원`;
+                                })()}
+                              </Text>
                             </TouchableOpacity>
                           );
                         })}
